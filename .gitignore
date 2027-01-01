@@ -1,0 +1,42 @@
+# Peças que o npm baixa de novo
+node_modules/
+dist/
+.expo/
+.temporario/
+
+# Dados do teste local
+/servidor-local/dados/
+
+# Chaves e senhas: nunca vão para o GitHub
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.pem
+google-services*.json
+credentials.json
+*service-account*.json
+*.pfx
+id_rsa*
+id_ed25519*
+
+# Banco exportado
+*.sqlite
+*.dump
+*.bak
+
+# Trail e Claude Code: partes que são só deste computador
+.claude/settings.local.json
+/graft/
+.graft/
+.trail/cache/
+.trail/statusline.cjs
+
+*.log
+*.tsbuildinfo
+.DS_Store
+Thumbs.db

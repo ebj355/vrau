@@ -1,0 +1,27 @@
+// Ilustrações dos serviços. O banco manda só o nome (categoria.imagem).
+const MAPA: Record<string, number> = {
+  burger: require('../assets/imagens/burger.webp'),
+  cafe: require('../assets/imagens/cafe.webp'),
+  caixa: require('../assets/imagens/caixa.webp'),
+  carrinho: require('../assets/imagens/carrinho.webp'),
+  chef: require('../assets/imagens/chef.webp'),
+  croissant: require('../assets/imagens/croissant.webp'),
+  dinheiro: require('../assets/imagens/dinheiro.webp'),
+  faca: require('../assets/imagens/faca.webp'),
+  frigideira: require('../assets/imagens/frigideira.webp'),
+  loja: require('../assets/imagens/loja.webp'),
+  maca: require('../assets/imagens/maca.webp'),
+  martelo: require('../assets/imagens/martelo.webp'),
+  moto: require('../assets/imagens/moto.webp'),
+  panela: require('../assets/imagens/panela.webp'),
+  pao: require('../assets/imagens/pao.webp'),
+  prato: require('../assets/imagens/prato.webp'),
+  remedio: require('../assets/imagens/remedio.webp'),
+  sacolas: require('../assets/imagens/sacolas.webp'),
+  salada: require('../assets/imagens/salada.webp'),
+  sino: require('../assets/imagens/sino.webp'),
+  tijolo: require('../assets/imagens/tijolo.webp'),
+  trofeu: require('../assets/imagens/trofeu.webp'),
+  vassoura: require('../assets/imagens/vassoura.webp'),
+}
+export const ilustracao = (nome?: string | null): number => MAPA[nome ?? ''] ?? MAPA.loja

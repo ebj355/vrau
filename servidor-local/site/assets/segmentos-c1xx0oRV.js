@@ -1,0 +1,1 @@
+var e=[`Mercado`,`Restaurante`,`Padaria`,`Lanchonete`,`Atacado`,`Loja de roupas`,`Hortifrúti`,`Clínica`,`Farmácia`,`Hotel`,`Eventos`,`Material de construção`,`Construção`,`Outro`];export{e as t};

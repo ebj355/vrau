@@ -1,0 +1,1 @@
+{ "name": "vrau-servidor-local", "version": "1.0.0", "private": true, "type": "module", "scripts": { "start": "node servidor.mjs", "test": "node --test testes/*.test.mjs" }, "dependencies": { "@electric-sql/pglite": "0.6.4" } }

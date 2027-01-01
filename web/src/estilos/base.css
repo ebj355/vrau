@@ -1,0 +1,68 @@
+/* Vrau · cores, texto e formulários */
+:root {
+  --mata: #0A6B4A; --mata2: #07523A; --mata-clara: #E2F1E9; --mata-texto: #06573A; --ambar: #FFB020; --ambar2: #F59E0B; --tinta: #10201A; --texto2: #55645C;
+  --fundo: #F3F5F2; --linha: #E4E8E3; --borda: #87958D; --erro: #B42318; --branco: #fff;
+  --sombra: 0 1px 2px rgb(16 32 26 / .05), 0 4px 14px rgb(16 32 26 / .04); --sombra2: 0 18px 50px rgb(16 32 26 / .22);
+  --r: 16px; --r2: 12px;
+}
+*, ::before, ::after { box-sizing: border-box }
+* { margin: 0 }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100% }
+html.trava { overflow: hidden }
+body { font: 15px/1.5 'Figtree Variable', Figtree, system-ui, sans-serif; color: var(--tinta); background: var(--fundo); min-height: 100vh; -webkit-font-smoothing: antialiased }
+button, input, select, textarea { font: inherit; color: inherit }
+button { cursor: pointer; background: none; border: 0; padding: 0 }
+button:disabled { cursor: not-allowed }
+img, svg { display: block; flex: none }
+img { max-width: 100% }
+a { color: var(--mata-texto); font-weight: 600; text-underline-offset: 3px }
+h1, h2, h3 { line-height: 1.15; letter-spacing: -.02em; text-wrap: balance }
+h1 { font-size: 28px; font-weight: 800 } h2 { font-size: 19px; font-weight: 750 } h3 { font-size: 16px; font-weight: 700; letter-spacing: -.01em }
+p { text-wrap: pretty } ul, ol { padding: 0; list-style: none } fieldset { border: 0; padding: 0; min-width: 0 }
+small { font-size: 13px } mark { background: #FDECCB; border-radius: 4px; padding: 0 4px; color: #5A3D00 }
+:focus-visible { outline: 3px solid var(--ambar2); outline-offset: 2px; border-radius: 6px }
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.ap { color: var(--texto2); font-size: 14px }
+.erro { color: var(--erro); font-weight: 600; font-size: 14px }
+.pilha { display: flex; flex-direction: column; gap: 16px; min-width: 0 }
+.pilha.junta { gap: 8px }
+.g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px }
+.g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px }
+.g4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px }
+.g21 { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px }
+.g2.estreito { grid-template-columns: 180px minmax(0, 1fr) } .g3.uf { grid-template-columns: 1fr 1fr 76px }
+.junto { display: flex; gap: 8px; align-items: center } .junto > input { flex: 1; min-width: 0 }
+@media (max-width: 1100px) { .g4 { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+@media (max-width: 720px) { .g2, .g3, .g21, .g2.estreito { grid-template-columns: minmax(0, 1fr) } h1 { font-size: 24px } }
+
+.bt { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: 12px; font-weight: 700; white-space: nowrap; text-decoration: none; border: 1.5px solid transparent; transition: background .15s, border-color .15s, transform .1s }
+.bt:active:not(:disabled) { transform: scale(.98) }
+.bt.cheio { background: var(--mata); color: #fff } .bt.cheio:hover:not(:disabled) { background: var(--mata2) }
+.bt.claro { background: #fff; color: var(--tinta); border-color: #C3CCC6 } .bt.claro:hover:not(:disabled) { border-color: var(--mata); color: var(--mata-texto) }
+.bt.perigo { background: var(--erro); color: #fff } .bt.perigo:hover:not(:disabled) { background: #8F1C13 }
+.bt.texto { color: var(--mata-texto); padding: 0 12px } .bt.texto:hover:not(:disabled) { background: var(--mata-clara) }
+.bt.ambar { background: var(--ambar); color: var(--tinta) } .bt.ambar:hover { background: #FFC04D }
+.bt.vazado { border-color: #ffffff80; color: #fff } .bt.vazado:hover { background: #ffffff1a }
+.bt.pq { min-height: 40px; padding: 0 14px; font-size: 14px; border-radius: 10px }
+.bt:disabled { opacity: .5 } .bt[aria-busy] { opacity: .8 }
+.lk { color: var(--mata-texto); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #0A6B4A55 } .lk:hover { text-decoration-color: currentColor }
+.lk.volta { display: inline-flex; gap: 6px; align-items: center; align-self: flex-start; min-height: 40px; text-decoration: none } .lk.discreto { align-self: center; min-height: 40px; font-weight: 600; font-size: 14px }
+.gira { animation: gira .8s linear infinite } @keyframes gira { to { transform: rotate(1turn) } }
+
+.campo { display: flex; flex-direction: column; gap: 6px; min-width: 0 }
+.campo > label { font-weight: 650; font-size: 14px } .campo > small { color: var(--texto2) } .campo > small.erro { color: var(--erro) }
+input:not([type=checkbox], [type=radio], [type=range], [type=file]), select, textarea { width: 100%; min-height: 46px; padding: 10px 14px; border: 1.5px solid var(--borda); border-radius: var(--r2); background: #fff; transition: border-color .15s, box-shadow .15s }
+textarea { resize: vertical; min-height: 88px; line-height: 1.45 }
+select { appearance: none; padding-right: 38px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2355645C' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 13px center }
+input::placeholder, textarea::placeholder { color: #7A8981 }
+input:not([type=checkbox], [type=range]):focus, select:focus, textarea:focus { outline: 0; border-color: var(--mata); box-shadow: 0 0 0 3px #0A6B4A2e }
+.campo.ruim input { border-color: var(--erro) }
+input.codigo { font-size: 28px !important; font-weight: 750; letter-spacing: .3em; text-align: center; min-height: 64px !important; font-variant-numeric: tabular-nums }
+.marca { display: flex; gap: 12px; align-items: flex-start; font-size: 14px } .marca input { width: 22px; height: 22px; flex: none; accent-color: var(--mata) }
+.arquivo { display: flex; align-items: center; gap: 14px; border: 1.5px dashed var(--borda); border-radius: var(--r2); padding: 14px; cursor: pointer; background: #fff; color: var(--texto2) }
+.arquivo.tem { border-style: solid; border-color: var(--mata); color: var(--mata) } .arquivo:hover { border-color: var(--mata) } .arquivo:focus-within { outline: 3px solid var(--ambar2) }
+.arquivo span { flex: 1; min-width: 0 } .arquivo strong { display: block; color: var(--tinta) } .arquivo small { display: block; color: var(--texto2); overflow-wrap: anywhere } .arquivo em { font-style: normal; font-weight: 700; color: var(--mata-texto) } .arquivo input { position: absolute; width: 1px; height: 1px; opacity: 0 }
+.sw { display: inline-flex; align-items: center; gap: 12px; min-height: 40px; text-align: left; font-weight: 600 } .sw i { width: 46px; height: 28px; border-radius: 99px; background: #87958D; position: relative; flex: none; transition: background .15s } .sw i::after { content: ''; position: absolute; inset: 3px auto auto 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s } .sw[aria-checked=true] i { background: var(--mata) } .sw[aria-checked=true] i::after { transform: translateX(18px) } .sw:disabled { opacity: .5 }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.chip { min-height: 40px; padding: 0 16px; border-radius: 99px; border: 1.5px solid #C3CCC6; background: #fff; font-weight: 600; font-size: 14px } .chip:hover { border-color: var(--mata) } .chip[aria-pressed=true] { background: var(--mata-clara); border-color: var(--mata); color: var(--mata-texto) }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important } }

@@ -1,0 +1,1 @@
+export const SEGMENTOS = ['Mercado', 'Restaurante', 'Padaria', 'Lanchonete', 'Atacado', 'Loja de roupas', 'Hortifrúti', 'Clínica', 'Farmácia', 'Hotel', 'Eventos', 'Material de construção', 'Construção', 'Outro']

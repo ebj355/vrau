@@ -1,0 +1,17 @@
+#!/bin/sh
+# Trava de segurança: roda antes de cada commit e barra arquivos e chaves que não podem ir ao GitHub.
+nomes=$(git ls-files --cached | grep -iE '(^|/)\.env($|\.)|\.(jks|keystore|p8|p12|pfx|pem|key|ppk)$|(^|/)(google-services[^/]*|credentials|service-?account[^/]*)\.json$|(^|/)id_(rsa|ed25519)|^servidor-local/dados/|\.(sqlite|dump|bak)$' | grep -viE '(^|/)\.env\.example$')
+chaves=$(git grep --cached -l -I -E \
+  -e 'sb_secret_[A-Za-z0-9_-]{10}' -e 'sbp_[a-f0-9]{30}' \
+  -e 'c2VydmljZV9yb2xl|NlcnZpY2Vfcm9sZ|zZXJ2aWNlX3JvbG' \
+  -e 'BEGIN ([A-Z]+ )*PRIVATE KEY' -e 'gh[pousr]_[A-Za-z0-9]{30}' -e 'github_pat_[A-Za-z0-9_]{30}' \
+  -e 'AKIA[0-9A-Z]{16}' -e 'AIza[0-9A-Za-z_-]{35}' -e 'sk-[A-Za-z0-9_-]{32}' -e 'sk_live_[A-Za-z0-9]{16}' \
+  -e '(postgres|postgresql|mysql)://[^:/ ]+:[^@ ]{6,}@' -- ':(exclude).githooks/pre-commit')
+modelo=$(git grep --cached -n -E '^[A-Z_]*(KEY|SECRET|SEGREDO|TOKEN|SENHA|PASSWORD|URL)=[^ ]+' -- ':(glob)**/.env.example')
+[ -z "$nomes$chaves$modelo" ] && exit 0
+echo
+echo "PAREI: isto nao pode ir ao GitHub:"
+[ -n "$nomes" ] && printf '%s\n' "$nomes" | sed 's/^/  arquivo proibido: /'
+[ -n "$chaves" ] && printf '%s\n' "$chaves" | sed 's/^/  chave secreta em: /'
+[ -n "$modelo" ] && printf '%s\n' "$modelo" | cut -d: -f1,2 | sed 's/^/  modelo preenchido (linha): /'
+exit 1
