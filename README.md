@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="compartilhado/marca/logo-negativo.svg">
-    <img src="compartilhado/marca/logo.svg" alt="Vrau" width="320">
-  </picture>
+  <img src="compartilhado/marca/logo-github.png" alt="Vrau" width="440">
 </p>
 
 <p align="center"><strong>Chegou, fechou.</strong><br>Trabalho de um dia, perto de você.</p>
@@ -49,66 +46,19 @@ Há mais imagens em [`docs/capturas`](docs/capturas).
 
 ### O caminho de um turno
 
-```mermaid
-sequenceDiagram
-    actor E as Empresa (site)
-    participant V as Vrau (banco)
-    actor P as Profissional (app)
-    E->>V: Publica a vaga
-    V->>P: Mostra a vaga por distância, com o valor líquido
-    P->>V: Pede a vaga
-    V->>E: Avisa que há um candidato
-    E->>V: Aprova
-    V->>V: Reserva a diária na carteira da empresa
-    V->>P: Turno confirmado, com os códigos
-    P->>V: "Cheguei" (confere a distância até a loja)
-    E->>V: Digita o código do profissional
-    V->>V: Turno iniciado
-    E->>V: Conclui o turno
-    V->>P: Registra o pagamento, já com a taxa descontada
-    E->>V: Avalia o profissional
-    P->>V: Avalia a empresa
-```
+<p align="center"><img src="docs/diagramas/caminho-do-turno.png" alt="Caminho de um turno: a empresa publica, o profissional pede, a empresa aprova, a diária é reservada, o profissional chega, o código é conferido, o turno é concluído e pago, e os dois lados se avaliam" width="100%"></p>
 
 A empresa também pode marcar **confirmação na hora**: quem pedir primeiro e cumprir as regras fica com a vaga, sem esperar aprovação.
 
 ### Situações do turno
 
-```mermaid
-stateDiagram-v2
-    direction LR
-    state "Pedido" as pedido
-    state "Confirmado" as confirmado
-    state "Em turno" as em_turno
-    state "Em análise" as em_analise
-    state "Concluído" as concluido
-    state "Resolvido" as resolvido
-    state "Falta" as falta
-    state "Recusado, expirado ou cancelado" as fim
-    [*] --> pedido
-    pedido --> confirmado: aprovado
-    pedido --> fim
-    confirmado --> em_turno: código confere
-    confirmado --> falta: não avisou a chegada
-    confirmado --> fim: cancelado
-    confirmado --> em_analise: problema relatado
-    em_turno --> concluido: empresa conclui ou prazo vence
-    em_turno --> em_analise: problema relatado
-    em_analise --> resolvido: acordo ou decisão da equipe
-```
+<p align="center"><img src="docs/diagramas/situacoes-do-turno.png" alt="Situações do turno: pedido, confirmado, em turno, concluído, falta, em análise, resolvido e encerrado" width="620"></p>
 
 ### Para onde vai o dinheiro
 
 Exemplo com uma diária de R$ 200,00:
 
-```mermaid
-flowchart LR
-    A[Empresa deposita] --> B[Saldo disponível]
-    B -->|turno confirmado| C[Reservado<br>R$ 200,00]
-    C -->|turno concluído| D[Profissional<br>R$ 176,00]
-    C -->|taxa de 12%| F[Vrau<br>R$ 24,00]
-    C -->|falta ou cancelamento| B
-```
+<p align="center"><img src="docs/diagramas/dinheiro.png" alt="Caminho do dinheiro: depósito, saldo, reserva de R$ 200,00, R$ 176,00 para o profissional e R$ 24,00 de taxa" width="100%"></p>
 
 ## Lógica
 
@@ -139,13 +89,7 @@ Todas as regras ficam no banco. O app e o site só mostram o resultado, então m
 
 ## Estrutura
 
-```mermaid
-flowchart TB
-    APP[App do profissional<br>Expo e React Native] --> API
-    SITE[Site das empresas e painel da equipe<br>React e Vite] --> API
-    API[Funções SQL com as regras] --> DB[(Postgres)]
-    ROT[Rotina de cada minuto<br>faltas, prazos e lembretes] --> API
-```
+<p align="center"><img src="docs/diagramas/estrutura.png" alt="Estrutura: app, site e rotina chamam as funções SQL, que guardam os dados no Postgres" width="640"></p>
 
 | Pasta | O que tem |
 |---|---|
