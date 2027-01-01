@@ -4,7 +4,7 @@ O código está pronto. Estes passos dependem das suas contas e decisões.
 
 ## 1. Ver funcionando no computador
 
-Dois cliques em **Iniciar Vrau.bat**. As contas de teste estão no `LEIA-ME.md`. O código é sempre `123456`.
+Dois cliques em **Iniciar Vrau.bat**. As contas de teste estão no `README.md`. O código é sempre `123456`.
 
 ## 2. Pesquisar o nome no INPI
 
