@@ -2,7 +2,7 @@
 import { useIsFocused } from 'expo-router'
 import { QueryClient, focusManager, useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { AppState, Platform } from 'react-native'
-import type { Chamado, Config, Conversa, Notificacao, Ocorrencia, Periodo, Sessao, Turno, Vaga, VagaDetalhe } from '@/contrato'
+import type { Chamado, Config, Conversa, Notificacao, Ocorrencia, Periodo, Sessao, Turno, Vaga, VagaDetalhe, StatusPro } from '@/contrato'
 import { rpc } from './api'
 import type { Filtros } from './filtros'
 import { usePosicao, type Ponto } from './localizacao'
@@ -55,6 +55,7 @@ export const useGanhos = () => useQuery({ queryKey: ['ganhos'], queryFn: () => r
 export const useAgenda = () => useQuery({ queryKey: ['agenda'], queryFn: () => rpc<Agenda>('trab_agenda') })
 export const useFavoritos = () => useQuery({ queryKey: ['favoritos'], queryFn: () => rpc<Favoritos>('trab_favoritos') })
 export const useRanking = () => useQuery({ queryKey: ['ranking'], queryFn: () => rpc<Ranking>('trab_ranking'), staleTime: 60000 })
+export const usePro = () => useQuery({ queryKey: ['pro'], queryFn: () => rpc<StatusPro>('trab_pro'), staleTime: 60000 })
 export const useNotificacoes = () => useQuery({ queryKey: ['notificacoes'], queryFn: () => rpc<Notificacao[]>('minhas_notificacoes'), refetchInterval: useVivo(12000) })
 export const useChamados = () => useQuery({ queryKey: ['chamados'], queryFn: () => rpc<Chamado[]>('meus_chamados', { p_lado: 'T' }), refetchInterval: useVivo(12000) })
 

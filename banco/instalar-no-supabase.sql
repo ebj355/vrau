@@ -7,6 +7,12 @@ create schema if not exists interno;
 create table config (
   id int primary key default 1 check (id = 1),
   taxa_pct numeric(5,2) not null default 12 check (taxa_pct between 0 and 50),
+  -- Vrau Pro: selo por mérito (nunca comprado). Taxa menor para o profissional; vaga só Pro tem adicional pago pela empresa.
+  taxa_pro_pct numeric(5,2) not null default 10 check (taxa_pro_pct between 0 and 50),
+  adicional_pro int not null default 600 check (adicional_pro between 0 and 10000),
+  pro_min_turnos int not null default 5 check (pro_min_turnos >= 1),
+  pro_min_nota numeric(2,1) not null default 4.7 check (pro_min_nota between 1 and 5),
+  pro_dias_sem_falta int not null default 60 check (pro_dias_sem_falta >= 0),
   valor_hora_min int not null default 1200 check (valor_hora_min >= 0),
   limite_turnos_mes int not null default 2 check (limite_turnos_mes between 1 and 31),
   horas_cancel_tardio int not null default 12,
@@ -104,6 +110,7 @@ create table vagas (
   pede_curriculo boolean not null default false,
   modo text not null default 'analise' check (modo in ('analise','imediata')),
   situacao text not null default 'aberta' check (situacao in ('aberta','pausada','cancelada')),
+  so_pro boolean not null default false, adicional int not null default 0 check (adicional >= 0),
   criada_por uuid, criada_em timestamptz not null default now(), check (fim > inicio)
 );
 create index vagas_inicio on vagas (inicio) where situacao = 'aberta'; create index vagas_empresa on vagas (empresa_id, inicio desc);
@@ -112,7 +119,7 @@ create table turnos (
   id uuid primary key default gen_random_uuid(), vaga_id uuid not null references vagas, empresa_id uuid not null references empresas,
   trabalhador_id uuid not null references trabalhadores, inicio timestamptz not null, fim timestamptz not null,
   situacao text not null check (situacao in ('pedido','convite','confirmado','em_turno','em_analise','concluido','resolvido','recusado','cancelado_trabalhador','cancelado_empresa','falta','expirado')),
-  valor int not null, taxa_pct numeric(5,2) not null, recado text not null default '', dist_km numeric(6,1),
+  valor int not null, taxa_pct numeric(5,2) not null, adicional int not null default 0 check (adicional >= 0), recado text not null default '', dist_km numeric(6,1),
   cod_trab text, cod_emp text, tentativas int not null default 0, tentativa_em timestamptz,
   chegada_em timestamptz, chegada_dist_m int, inicio_em timestamptz, saida_em timestamptz, concluido_em timestamptz,
   cancel_motivo text not null default '', cancel_tardio boolean not null default false,
@@ -125,7 +132,7 @@ create index turnos_ativos on turnos (situacao, inicio) where situacao in ('pedi
 -- Livro-caixa da empresa: só recebe linhas novas, nunca muda. Saldo = soma.
 create table carteira_mov (
   id bigint generated always as identity primary key, empresa_id uuid not null references empresas,
-  tipo text not null check (tipo in ('deposito','reserva','liberacao','pagamento','banner_reserva','banner','banner_devolvido')),
+  tipo text not null check (tipo in ('deposito','reserva','liberacao','pagamento','adicional_pro','banner_reserva','banner','banner_devolvido')),
   disponivel int not null, reservado int not null, turno_id uuid references turnos, banner_id uuid, descricao text not null, criado_em timestamptz not null default now()
 );
 create index carteira_emp on carteira_mov (empresa_id, id desc);
@@ -326,6 +333,26 @@ create function interno.nota_empresa(p uuid) returns table (nota numeric, qtd in
 create function interno.nota_trab(p uuid) returns table (nota numeric, qtd int) language sql stable as $$
   select round(avg(estrelas), 1), count(*)::int from public.avaliacoes where trabalhador_id = p and autor = 'E' $$;
 
+-- Problema relatado pela empresa e decidido (pela equipe ou por acordo) sem nada a pagar ao profissional.
+create function interno.problema_recente(p_trab uuid, p_dias int) returns boolean language sql stable as $$
+  select exists (select 1 from public.ocorrencias o join public.turnos t on t.id = o.turno_id
+    where t.trabalhador_id = p_trab and o.aberta_por = 'E' and o.situacao = 'resolvida' and o.pct = 0 and o.resolvida_em > now() - make_interval(days => p_dias)) $$;
+create function interno.eh_pro(p_trab uuid) returns boolean language sql stable as $$
+  select coalesce((select t.situacao = 'aprovado' and t.excluido_em is null
+    and (select count(*) from public.turnos x where x.trabalhador_id = t.id and (x.situacao = 'concluido' or (x.situacao = 'resolvido' and exists (select 1 from public.repasses r where r.turno_id = x.id)))) >= k.pro_min_turnos
+    and coalesce((select n.nota from interno.nota_trab(t.id) n), 0) >= k.pro_min_nota
+    and not interno.problema_recente(t.id, k.pro_dias_sem_falta)
+    and not exists (select 1 from public.turnos x where x.trabalhador_id = t.id and x.situacao = 'falta' and x.inicio > now() - make_interval(days => k.pro_dias_sem_falta) and not exists (select 1 from public.repasses r where r.turno_id = x.id))
+  from public.trabalhadores t, public.config k where t.id = p_trab and k.id = 1), false) $$;
+-- A taxa do profissional Pro nunca é maior que a da vaga.
+create function interno.taxa_para(p_trab uuid, p_pct numeric) returns numeric language sql stable as $$
+  select case when interno.eh_pro(p_trab) then least(p_pct, (select taxa_pro_pct from public.config where id = 1)) else p_pct end $$;
+-- Quem a empresa pode chamar direto numa vaga só Pro: Pro, perto, com avisos de vagas ligados e sem impedimento.
+create function interno.pro_disponivel(p_trab uuid, p_vaga uuid) returns boolean language plpgsql stable as $$ begin
+  return exists (select 1 from public.vagas v join public.lojas l on l.id = v.loja_id join public.trabalhadores t on t.id = p_trab
+    where v.id = p_vaga and v.so_pro and t.excluido_em is null and t.base_lat is not null and (t.notif->>'vagas')::boolean and interno.km(t.base_lat, t.base_lng, l.lat, l.lng) <= t.raio_km)
+    and interno.eh_pro(p_trab) and interno.impedimento(p_trab, p_vaga) is null; end $$;
+
 create function interno.banner_ativo(p_vaga uuid) returns public.banners language sql stable as $$
   select b.* from public.banners b where b.vaga_id = p_vaga and b.situacao = 'aprovado' and now() between b.inicio and b.fim order by b.tamanho limit 1 $$;
 
@@ -333,14 +360,14 @@ create function interno.vaga_json(v public.vagas, p_lat double precision default
   select jsonb_build_object('id', v.id, 'categoria_id', c.id, 'categoria', c.nome, 'empresa_id', e.id, 'empresa', e.nome_fantasia, 'segmento', e.segmento, 'logo_path', e.logo_path,
     'empresa_nota', n.nota, 'empresa_avaliacoes', n.qtd, 'loja_id', l.id, 'loja', l.nome, 'endereco', l.endereco, 'bairro', l.bairro, 'cidade', l.cidade, 'lat', l.lat, 'lng', l.lng,
     'dist_km', case when p_lat is not null then round(interno.km(p_lat, p_lng, l.lat, l.lng)::numeric, 1) end,
-    'inicio', v.inicio, 'fim', v.fim, 'periodo', interno.periodo(v.inicio), 'intervalo_min', v.intervalo_min, 'valor', v.valor, 'taxa_pct', v.taxa_pct, 'taxa', interno.taxa(v.valor, v.taxa_pct), 'liquido', interno.liquido(v.valor, v.taxa_pct),
-    'liquido_hora', round(interno.liquido(v.valor, v.taxa_pct) / greatest(1, (extract(epoch from v.fim - v.inicio) / 60 - v.intervalo_min) / 60.0))::int,
+    'inicio', v.inicio, 'fim', v.fim, 'periodo', interno.periodo(v.inicio), 'intervalo_min', v.intervalo_min, 'valor', v.valor, 'taxa_pct', tx.pct, 'taxa', interno.taxa(v.valor, tx.pct), 'liquido', interno.liquido(v.valor, tx.pct), 'pro', tx.pct < v.taxa_pct, 'so_pro', v.so_pro, 'adicional', v.adicional,
+    'liquido_hora', round(interno.liquido(v.valor, tx.pct) / greatest(1, (extract(epoch from v.fim - v.inicio) / 60 - v.intervalo_min) / 60.0))::int,
     'total', v.total, 'ocupadas', interno.ocupadas(v.id), 'requisitos', v.requisitos, 'equipamentos', v.equipamentos, 'pede_curriculo', v.pede_curriculo, 'modo', v.modo, 'situacao', v.situacao,
     'banner', b.tamanho, 'banner_id', b.id, 'banner_titulo', b.titulo,
     'favorita', p_trab is not null and exists (select 1 from public.fav_vagas f where f.trabalhador_id = p_trab and f.vaga_id = v.id),
     'ja_trabalhou', p_trab is not null and exists (select 1 from public.turnos t where t.trabalhador_id = p_trab and t.empresa_id = e.id and t.situacao = 'concluido'))
   from public.empresas e join public.lojas l on l.id = v.loja_id join public.categorias c on c.id = v.categoria_id
-  left join lateral interno.nota_empresa(e.id) n on true left join lateral interno.banner_ativo(v.id) b on true where e.id = v.empresa_id $$;
+  cross join lateral (select interno.taxa_para(p_trab, v.taxa_pct) pct) tx left join lateral interno.nota_empresa(e.id) n on true left join lateral interno.banner_ativo(v.id) b on true where e.id = v.empresa_id $$;
 
 -- Por que este trabalhador não pode ficar com esta vaga agora (null = pode).
 create function interno.impedimento(p_trab uuid, p_vaga uuid, p_ignora uuid default null) returns text language plpgsql stable as $$
@@ -350,6 +377,7 @@ declare t public.trabalhadores; v public.vagas; c public.categorias; e public.em
   if t.situacao <> 'aprovado' then return 'Seu cadastro precisa ser aprovado antes de pedir vagas.'; end if;
   if v.situacao = 'cancelada' or e.situacao <> 'aprovada' or not c.ativa then return 'Esta vaga não está mais disponível.'; end if;
   if p_ignora is null and (v.situacao = 'pausada' or not e.recebendo) then return 'Esta vaga não está recebendo pedidos agora.'; end if;
+  if p_ignora is null and v.so_pro and not interno.eh_pro(p_trab) then return 'Esta vaga é só para profissionais Pro.'; end if;
   if v.inicio <= now() then return 'O horário desta vaga já começou.'; end if;
   if interno.ocupadas(v.id) >= v.total then return 'Esta vaga já foi preenchida.'; end if;
   if exists (select 1 from public.membros where empresa_id = v.empresa_id and usuario_id = p_trab) then return 'Você faz parte desta empresa e não pode pedir a vaga.'; end if;
@@ -370,7 +398,7 @@ declare t public.turnos; m text; begin
   select * into t from public.turnos where id = p_turno for update;
   if t.situacao not in ('pedido','convite') then raise exception 'Este pedido já foi respondido.' using errcode = 'P0001'; end if;
   m := interno.impedimento(t.trabalhador_id, t.vaga_id, t.id); if m is not null then raise exception '%', m using errcode = 'P0001'; end if;
-  perform interno.mover(t.empresa_id, 'reserva', -t.valor, t.valor, 'Diária reservada', t.id);
+  perform interno.mover(t.empresa_id, 'reserva', -(t.valor + t.adicional), t.valor + t.adicional, case when t.adicional > 0 then 'Diária e adicional Pro reservados' else 'Diária reservada' end, t.id);
   update public.turnos set situacao = 'confirmado', cod_trab = interno.codigo(), cod_emp = interno.codigo(), atualizado_em = now() where id = t.id;
   -- pedidos do trabalhador que chocam com este horário deixam de valer
   update public.turnos set situacao = 'cancelado_trabalhador', cancel_motivo = 'Outro turno confirmado no mesmo horário', atualizado_em = now()
@@ -379,10 +407,13 @@ end $$;
 
 -- Paga o profissional a partir da reserva (ou do saldo disponível) e devolve o que sobrar da reserva.
 create function interno.pagar(t public.turnos, p_bruto int, p_da_reserva boolean) returns void language plpgsql as $$
-declare k public.config := interno.cfg(); tx int := interno.taxa(p_bruto, t.taxa_pct); begin
+declare k public.config := interno.cfg(); tx int := interno.taxa(p_bruto, t.taxa_pct); sobra int; begin
   if p_da_reserva then
     if p_bruto > 0 then perform interno.mover(t.empresa_id, 'pagamento', 0, -p_bruto, 'Diária paga', t.id); end if;
-    if p_bruto < t.valor then perform interno.mover(t.empresa_id, 'liberacao', t.valor - p_bruto, -(t.valor - p_bruto), 'Reserva devolvida ao saldo', t.id); end if;
+    -- o adicional Pro só é cobrado quando o profissional recebe alguma coisa
+    if p_bruto > 0 and t.adicional > 0 then perform interno.mover(t.empresa_id, 'adicional_pro', 0, -t.adicional, 'Adicional Pro', t.id); end if;
+    sobra := t.valor - p_bruto + case when p_bruto > 0 then 0 else t.adicional end;
+    if sobra > 0 then perform interno.mover(t.empresa_id, 'liberacao', sobra, -sobra, 'Reserva devolvida ao saldo', t.id); end if;
   elsif p_bruto > 0 then perform interno.mover(t.empresa_id, 'pagamento', -p_bruto, 0, 'Pagamento definido pela análise', t.id); end if;
   if p_bruto > 0 then
     insert into public.repasses (turno_id, trabalhador_id, bruto, taxa, liquido, modo, situacao, pago_em)
@@ -399,7 +430,7 @@ declare t public.turnos; begin
   perform interno.notificar(t.trabalhador_id, 'pagamento', 'Turno concluído', 'Você recebe ' || interno.reais(interno.liquido(t.valor, t.taxa_pct)) || case when p_auto then '. Confirmado automaticamente pelo prazo.' else '. Conte como foi o turno.' end, 'turno', t.id::text);
 end $$;
 
-create function interno.liberar_reserva(t public.turnos, p_desc text) returns void language sql as $$ select interno.mover(t.empresa_id, 'liberacao', t.valor, -t.valor, p_desc, t.id) $$;
+create function interno.liberar_reserva(t public.turnos, p_desc text) returns void language sql as $$ select interno.mover(t.empresa_id, 'liberacao', t.valor + t.adicional, -(t.valor + t.adicional), p_desc, t.id) $$;
 
 create function interno.resolver_ocorrencia(p_oc uuid, p_pct int, p_decisao text, p_acordo boolean) returns void language plpgsql as $$
 declare o public.ocorrencias; t public.turnos; bruto int; begin
@@ -424,11 +455,13 @@ create function interno.trab_publico(p_trab uuid, p_empresa uuid, p_quando times
     'faltas', (select count(*) from public.turnos x where x.trabalhador_id = t.id and x.situacao = 'falta'),
     'no_mes', interno.usados_no_mes(t.id, p_empresa, p_quando), 'limite_mes', (interno.cfg()).limite_turnos_mes,
     'favorito', exists (select 1 from public.fav_trabalhadores f where f.empresa_id = p_empresa and f.trabalhador_id = t.id),
+    'pro', interno.eh_pro(t.id),
     'favoritou_empresa', exists (select 1 from public.fav_empresas f where f.empresa_id = p_empresa and f.trabalhador_id = t.id))
   from public.trabalhadores t left join lateral interno.nota_trab(t.id) n on true where t.id = p_trab $$;
 
 create function interno.turno_json(t public.turnos, p_lado text) returns jsonb language sql stable as $$
-  select interno.vaga_json(v) || jsonb_build_object('id', t.id, 'vaga_id', t.vaga_id, 'situacao', t.situacao, 'inicio', t.inicio, 'fim', t.fim, 'valor', t.valor, 'taxa', interno.taxa(t.valor, t.taxa_pct), 'liquido', interno.liquido(t.valor, t.taxa_pct),
+  select interno.vaga_json(v) || jsonb_build_object('id', t.id, 'vaga_id', t.vaga_id, 'situacao', t.situacao, 'inicio', t.inicio, 'fim', t.fim, 'valor', t.valor, 'taxa', interno.taxa(t.valor, t.taxa_pct), 'liquido', interno.liquido(t.valor, t.taxa_pct), 'taxa_pct', t.taxa_pct, 'adicional', t.adicional, 'pro', t.taxa_pct < v.taxa_pct,
+    'liquido_hora', round(interno.liquido(t.valor, t.taxa_pct) / greatest(1, (extract(epoch from v.fim - v.inicio) / 60 - v.intervalo_min) / 60.0))::int,
     'recado', t.recado, 'dist_km', t.dist_km, 'chegada_em', t.chegada_em, 'chegada_dist_m', t.chegada_dist_m, 'inicio_em', t.inicio_em, 'saida_em', t.saida_em, 'concluido_em', t.concluido_em,
     'cancel_motivo', t.cancel_motivo, 'cancel_tardio', t.cancel_tardio, 'criado_em', t.criado_em,
     -- cada lado só vê o código do outro quando precisa conferir; o código do profissional nunca vai para a empresa
@@ -444,7 +477,7 @@ create function interno.turno_json(t public.turnos, p_lado text) returns jsonb l
 -- ===== 0003_api_trabalhador.sql =====
 -- Vrau · API do aplicativo e funções comuns. Todas recebem a identidade do login, nunca por parâmetro.
 create function publico_config() returns jsonb language sql stable security definer set search_path = public, interno, pg_temp as $$
-  select jsonb_build_object('taxa_pct', c.taxa_pct, 'valor_hora_min', c.valor_hora_min, 'limite_turnos_mes', c.limite_turnos_mes, 'horas_cancel_tardio', c.horas_cancel_tardio, 'minutos_falta', c.minutos_falta, 'duracao_max_min', c.duracao_max_min,
+  select jsonb_build_object('taxa_pct', c.taxa_pct, 'taxa_pro_pct', c.taxa_pro_pct, 'adicional_pro', c.adicional_pro, 'pro_min_turnos', c.pro_min_turnos, 'pro_min_nota', c.pro_min_nota, 'pro_dias_sem_falta', c.pro_dias_sem_falta, 'valor_hora_min', c.valor_hora_min, 'limite_turnos_mes', c.limite_turnos_mes, 'horas_cancel_tardio', c.horas_cancel_tardio, 'minutos_falta', c.minutos_falta, 'duracao_max_min', c.duracao_max_min,
     'raio_checkin_m', c.raio_checkin_m, 'horas_confirmar', c.horas_confirmar, 'banner_pequeno_dia', c.banner_pequeno_dia, 'banner_grande_dia', c.banner_grande_dia, 'pagamentos_modo', c.pagamentos_modo, 'ambiente', c.ambiente,
     'categorias', (select jsonb_agg(to_jsonb(k) order by k.ordem) from categorias k where k.ativa),
     'casos', (select jsonb_agg(to_jsonb(o) order by o.lado, o.ordem) from casos_ocorrencia o)) from config c where id = 1 $$;
@@ -532,7 +565,8 @@ declare u uuid := eu(); t trabalhadores; la float8 := (p->>'lat')::float8; ln fl
         and (coalesce(jsonb_array_length(p->'categorias'), 0) = 0 or p->'categorias' ? v.categoria_id)
         and (coalesce(jsonb_array_length(p->'periodos'), 0) = 0 or p->'periodos' ? periodo(v.inicio))
         and (p->>'empresa_id' is null or v.empresa_id = (p->>'empresa_id')::uuid)
-        and liquido(v.valor, v.taxa_pct) >= coalesce((p->>'valor_min')::int, 0)
+        and (not v.so_pro or eh_pro(u))
+        and liquido(v.valor, taxa_para(u, v.taxa_pct)) >= coalesce((p->>'valor_min')::int, 0)
         and (p->>'curriculo' is null or v.pede_curriculo = (p->>'curriculo')::boolean)
         and (not coalesce((p->>'favoritas')::boolean, false) or exists (select 1 from fav_vagas f where f.vaga_id = v.id and f.trabalhador_id = u))
         and (not coalesce((p->>'livres')::boolean, false) or exists (select 1 from agenda a where a.trabalhador_id = u and a.dia = local(v.inicio)::date and a.periodo = periodo(v.inicio)))
@@ -573,7 +607,7 @@ declare t trabalhadores := trab(); v vagas; l lojas; x turnos; m text; d float8;
   if p_lat is null or p_lng is null then p_lat := t.base_lat; p_lng := t.base_lng; end if;
   if p_lat is null then perform erro('Informe seu endereço ou permita a localização para pedir vagas.'); end if;
   d := km(p_lat, p_lng, l.lat, l.lng); if d > 50 then perform erro('Esta vaga está fora do seu raio de busca.'); end if;
-  insert into turnos (vaga_id, empresa_id, trabalhador_id, inicio, fim, situacao, valor, taxa_pct, recado, dist_km) values (v.id, v.empresa_id, t.id, v.inicio, v.fim, 'pedido', v.valor, v.taxa_pct, texto(p_recado, 400), d) returning * into x;
+  insert into turnos (vaga_id, empresa_id, trabalhador_id, inicio, fim, situacao, valor, taxa_pct, adicional, recado, dist_km) values (v.id, v.empresa_id, t.id, v.inicio, v.fim, 'pedido', v.valor, taxa_para(t.id, v.taxa_pct), v.adicional, texto(p_recado, 400), d) returning * into x;
   if v.modo = 'imediata' and not v.pede_curriculo then
     begin perform confirmar(x.id); auto_ok := true; exception when sqlstate 'P0001' then auto_ok := false; end; -- sem saldo: vira pedido comum
   end if;
@@ -632,6 +666,15 @@ declare u uuid := eu(); begin return jsonb_build_object(
   'meses', (select jsonb_agg(jsonb_build_object('mes', to_char(m, 'YYYY-MM'), 'valor', (select coalesce(sum(liquido), 0) from repasses r where r.trabalhador_id = u and mes(r.criado_em) = m::date)) order by m) from generate_series(mes(now()) - interval '5 months', mes(now()), interval '1 month') m),
   'extrato', (select coalesce(jsonb_agg(jsonb_build_object('turno_id', r.turno_id, 'categoria', c.nome, 'empresa', e.nome_fantasia, 'inicio', t.inicio, 'bruto', r.bruto, 'taxa', r.taxa, 'liquido', r.liquido, 'situacao', r.situacao, 'modo', r.modo, 'pago_em', r.pago_em, 'criado_em', r.criado_em) order by r.criado_em desc), '[]')
     from (select * from repasses where trabalhador_id = u order by criado_em desc limit 100) r join turnos t on t.id = r.turno_id join vagas v on v.id = t.vaga_id join categorias c on c.id = v.categoria_id join empresas e on e.id = t.empresa_id)); end $$;
+
+-- O que falta para o selo Pro.
+create function trab_pro() returns jsonb language plpgsql stable security definer set search_path = public, interno, pg_temp as $$
+declare t trabalhadores := trab(); k config := cfg(); begin
+  return jsonb_build_object('pro', eh_pro(t.id), 'min_turnos', k.pro_min_turnos, 'min_nota', k.pro_min_nota, 'dias_sem_falta', k.pro_dias_sem_falta, 'taxa_pct', k.taxa_pct, 'taxa_pro_pct', least(k.taxa_pct, k.taxa_pro_pct),
+    'turnos', (select count(*) from turnos x where x.trabalhador_id = t.id and (x.situacao = 'concluido' or (x.situacao = 'resolvido' and exists (select 1 from repasses r where r.turno_id = x.id)))),
+    'nota', (select nota from nota_trab(t.id)),
+    'problema_recente', problema_recente(t.id, k.pro_dias_sem_falta),
+    'falta_recente', exists (select 1 from turnos x where x.trabalhador_id = t.id and x.situacao = 'falta' and x.inicio > now() - make_interval(days => k.pro_dias_sem_falta) and not exists (select 1 from repasses r where r.turno_id = x.id))); end $$;
 
 create function trab_agenda() returns jsonb language sql stable security definer set search_path = public, interno, pg_temp as $$
   select coalesce(jsonb_agg(jsonb_build_object('dia', dia, 'periodo', periodo)), '[]') from agenda where trabalhador_id = eu() and dia >= local(now())::date $$;
@@ -861,14 +904,14 @@ declare lj uuid := nullif(p->>'loja_id', '')::uuid; e empresas; c categorias; k 
   if n not between 1 and 50 then perform erro('Informe de 1 a 50 pessoas.'); end if;
   if val is null or val <= 0 or val > 500000 then perform erro('Informe o valor por pessoa.'); end if;
   if liquido(val, k.taxa_pct) < ceil(k.valor_hora_min * (dur - interv) / 60.0) then perform erro('Valor abaixo do mínimo. O profissional precisa receber pelo menos ' || reais(ceil(k.valor_hora_min * (dur - interv) / 60.0)::int) || ' neste turno.'); end if;
-  insert into vagas (empresa_id, loja_id, categoria_id, inicio, fim, intervalo_min, valor, taxa_pct, total, requisitos, equipamentos, pede_curriculo, modo, criada_por)
-  values (p_empresa, lj, c.id, ini, f, interv, val, k.taxa_pct, n, texto(p->>'requisitos', 600), texto(p->>'equipamentos', 400), coalesce((p->>'pede_curriculo')::boolean, false), case when p->>'modo' = 'imediata' and not coalesce((p->>'pede_curriculo')::boolean, false) then 'imediata' else 'analise' end, eu()) returning * into v;
+  insert into vagas (empresa_id, loja_id, categoria_id, inicio, fim, intervalo_min, valor, taxa_pct, total, requisitos, equipamentos, pede_curriculo, modo, criada_por, so_pro, adicional)
+  values (p_empresa, lj, c.id, ini, f, interv, val, k.taxa_pct, n, texto(p->>'requisitos', 600), texto(p->>'equipamentos', 400), coalesce((p->>'pede_curriculo')::boolean, false), case when p->>'modo' = 'imediata' and not coalesce((p->>'pede_curriculo')::boolean, false) then 'imediata' else 'analise' end, eu(), coalesce((p->>'so_pro')::boolean, false), case when coalesce((p->>'so_pro')::boolean, false) then k.adicional_pro else 0 end) returning * into v;
   if coalesce(p->>'banner', '') <> '' then perform criar_banner(v, p->>'banner', coalesce((p->>'banner_dias')::int, 1)); end if;
   -- avisa quem está perto ou favoritou a empresa
   insert into notificacoes (usuario_id, tipo, titulo, texto, destino, destino_id)
-  select t.id, 'vaga', case when fe.empresa_id is not null then e.nome_fantasia || ' publicou uma vaga' else 'Vaga nova perto de você' end, c.nome || ', ' || dia_hora(ini) || '. Você recebe ' || reais(liquido(val, k.taxa_pct)) || '.', 'vaga', v.id::text
+  select t.id, 'vaga', case when fe.empresa_id is not null then e.nome_fantasia || ' publicou uma vaga' else 'Vaga nova perto de você' end, c.nome || ', ' || dia_hora(ini) || '. Você recebe ' || reais(liquido(val, taxa_para(t.id, k.taxa_pct))) || '.', 'vaga', v.id::text
   from trabalhadores t join lojas l on l.id = lj left join fav_empresas fe on fe.trabalhador_id = t.id and fe.empresa_id = p_empresa
-  where t.situacao = 'aprovado' and t.excluido_em is null and t.base_lat is not null and ((fe.empresa_id is not null and (t.notif->>'favoritas')::boolean) or ((t.notif->>'vagas')::boolean and km(t.base_lat, t.base_lng, l.lat, l.lng) <= t.raio_km))
+  where t.situacao = 'aprovado' and t.excluido_em is null and t.base_lat is not null and (not v.so_pro or eh_pro(t.id)) and ((fe.empresa_id is not null and (t.notif->>'favoritas')::boolean) or ((t.notif->>'vagas')::boolean and km(t.base_lat, t.base_lng, l.lat, l.lng) <= t.raio_km))
     and (not t.so_meus_horarios or exists (select 1 from agenda a where a.trabalhador_id = t.id and a.dia = local(ini)::date and a.periodo = periodo(ini)))
   order by (fe.empresa_id is not null) desc, km(t.base_lat, t.base_lng, l.lat, l.lng) limit 300;
   perform audita('vaga publicada', v.id::text); return v.id; end $$;
@@ -931,14 +974,26 @@ declare t turnos := meu_turno(p_turno, 'E'); begin
   perform 1 from empresas where id = t.empresa_id for update; perform cancelar_turno_empresa(t.id, p_motivo); end $$;
 
 create function emp_convidar(p_vaga uuid, p_trabalhador uuid) returns void language plpgsql security definer set search_path = public, interno, pg_temp as $$
-declare v vagas; m text; x uuid; begin
+declare v vagas; m text; x uuid; ja boolean; begin
   select * into v from vagas where id = p_vaga; perform membro(v.empresa_id, '{dono,gerente}', v.loja_id);
-  if not exists (select 1 from turnos where empresa_id = v.empresa_id and trabalhador_id = p_trabalhador and situacao in ('concluido','resolvido')) then perform erro('Você só pode convidar quem já trabalhou com a sua empresa.'); end if;
+  ja := exists (select 1 from turnos where empresa_id = v.empresa_id and trabalhador_id = p_trabalhador and situacao in ('concluido','resolvido'));
+  if not ja and not pro_disponivel(p_trabalhador, v.id) then perform erro('Você só pode convidar quem já trabalhou com a sua empresa ou, em vaga só Pro, um profissional Pro da região.'); end if;
   if exists (select 1 from turnos where vaga_id = v.id and trabalhador_id = p_trabalhador and situacao in ('pedido','convite','confirmado','em_turno','em_analise','concluido','resolvido')) then perform erro('Esta pessoa já está nesta vaga.'); end if;
   if exists (select 1 from turnos where vaga_id = v.id and trabalhador_id = p_trabalhador and situacao = 'recusado') then perform erro('Esta pessoa não pode nesta data.'); end if;
   m := impedimento(p_trabalhador, v.id); if m is not null then perform erro(case when m like 'Você já atingiu%' then 'Esta pessoa já atingiu o limite do mês com a sua empresa.' when m like 'Você já tem%' then 'Esta pessoa já tem turno neste horário.' else m end); end if;
-  insert into turnos (vaga_id, empresa_id, trabalhador_id, inicio, fim, situacao, valor, taxa_pct) values (v.id, v.empresa_id, p_trabalhador, v.inicio, v.fim, 'convite', v.valor, v.taxa_pct) returning id into x;
-  perform notificar(p_trabalhador, 'convite', 'A empresa chamou você de novo', (select nome_fantasia from empresas where id = v.empresa_id) || ' quer você em ' || dia_hora(v.inicio) || '.', 'turno', x::text); end $$;
+  insert into turnos (vaga_id, empresa_id, trabalhador_id, inicio, fim, situacao, valor, taxa_pct, adicional) values (v.id, v.empresa_id, p_trabalhador, v.inicio, v.fim, 'convite', v.valor, taxa_para(p_trabalhador, v.taxa_pct), v.adicional) returning id into x;
+  perform notificar(p_trabalhador, 'convite', case when ja then 'A empresa chamou você de novo' else 'Uma empresa chamou você por ser Pro' end, (select nome_fantasia from empresas where id = v.empresa_id) || ' quer você em ' || dia_hora(v.inicio) || '.', 'turno', x::text); end $$;
+-- Profissionais Pro da região para uma vaga só Pro: só o primeiro nome, foto, nota e número de turnos.
+create function emp_pro_perto(p_vaga uuid) returns jsonb language plpgsql stable security definer set search_path = public, interno, pg_temp as $$
+declare v vagas; begin
+  select * into v from vagas where id = p_vaga; perform membro(v.empresa_id, '{dono,gerente}', v.loja_id);
+  if not v.so_pro then perform erro('Esta lista vale apenas para vagas só Pro.'); end if;
+  return (select coalesce(jsonb_agg(j), '[]') from (select jsonb_build_object('id', t.id, 'nome', split_part(t.nome, ' ', 1), 'foto_path', t.foto_path, 'nota', n.nota, 'avaliacoes', n.qtd,
+      'turnos', (select count(*) from turnos x where x.trabalhador_id = t.id and x.situacao in ('concluido','resolvido'))) j
+    from trabalhadores t join lojas l on l.id = v.loja_id left join lateral nota_trab(t.id) n on true
+    where t.situacao = 'aprovado' and pro_disponivel(t.id, v.id) and not exists (select 1 from turnos x where x.vaga_id = v.id and x.trabalhador_id = t.id and x.situacao <> 'expirado')
+    order by km(t.base_lat, t.base_lng, l.lat, l.lng) limit 30) y); end $$;
+
 create function emp_favoritar(p_empresa uuid, p_trabalhador uuid, p_on boolean) returns void language plpgsql security definer set search_path = public, interno, pg_temp as $$ begin
   perform membro(p_empresa, '{dono,gerente}'); if p_on then if not exists (select 1 from turnos where empresa_id = p_empresa and trabalhador_id = p_trabalhador) then perform erro('Profissional não encontrado.'); end if; insert into fav_trabalhadores values (p_empresa, p_trabalhador) on conflict do nothing; else delete from fav_trabalhadores where empresa_id = p_empresa and trabalhador_id = p_trabalhador; end if; end $$;
 -- Quem já trabalhou aqui (favoritos primeiro)
@@ -949,7 +1004,7 @@ create function emp_equipe(p_empresa uuid) returns jsonb language plpgsql stable
 
 create function emp_financeiro(p_empresa uuid) returns jsonb language plpgsql stable security definer set search_path = public, interno, pg_temp as $$ begin perform membro(p_empresa, '{dono,financeiro}');
   return (select jsonb_build_object('disponivel', s.disponivel, 'reservado', s.reservado, 'modo', (cfg()).pagamentos_modo,
-    'pago_profissionais', (select coalesce(sum(r.liquido), 0) from repasses r join turnos t on t.id = r.turno_id where t.empresa_id = p_empresa), 'taxas', (select coalesce(sum(r.taxa), 0) from repasses r join turnos t on t.id = r.turno_id where t.empresa_id = p_empresa), 'banners', (select coalesce(-sum(reservado), 0) from carteira_mov where empresa_id = p_empresa and tipo = 'banner'),
+    'pago_profissionais', (select coalesce(sum(r.liquido), 0) from repasses r join turnos t on t.id = r.turno_id where t.empresa_id = p_empresa), 'taxas', (select coalesce(sum(r.taxa), 0) from repasses r join turnos t on t.id = r.turno_id where t.empresa_id = p_empresa), 'banners', (select coalesce(-sum(reservado), 0) from carteira_mov where empresa_id = p_empresa and tipo = 'banner'), 'adicionais', (select coalesce(-sum(reservado), 0) from carteira_mov where empresa_id = p_empresa and tipo = 'adicional_pro'),
     'depositos_pendentes', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'valor', valor, 'modo', modo, 'pix_copia_cola', pix_copia_cola, 'criado_em', criado_em) order by criado_em desc), '[]') from depositos where empresa_id = p_empresa and situacao = 'pendente'),
     'extrato', (select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'tipo', m.tipo, 'descricao', m.descricao, 'disponivel', m.disponivel, 'reservado', m.reservado, 'criado_em', m.criado_em, 'turno_id', m.turno_id, 'profissional', w.nome, 'categoria', c.nome, 'taxa', case when m.tipo = 'pagamento' then r.taxa end, 'liquido', case when m.tipo = 'pagamento' then r.liquido end) order by m.id desc), '[]')
       from (select * from carteira_mov where empresa_id = p_empresa order by id desc limit 200) m left join turnos t on t.id = m.turno_id left join trabalhadores w on w.id = t.trabalhador_id left join vagas v on v.id = t.vaga_id left join categorias c on c.id = v.categoria_id left join repasses r on r.turno_id = m.turno_id)) from saldo(p_empresa) s); end $$;
@@ -998,7 +1053,7 @@ declare m membros := membro(p_empresa, '{dono,gerente,financeiro}'); de timestam
 create function adm_painel() returns jsonb language plpgsql stable security definer set search_path = public, interno, pg_temp as $$ begin perform exige_admin(); return jsonb_build_object(
   'trabalhadores_analise', (select count(*) from trabalhadores where situacao = 'em_analise'), 'empresas_analise', (select count(*) from empresas where situacao = 'em_analise'), 'documentos_analise', (select count(*) from documentos d join trabalhadores t on t.id = d.trabalhador_id where d.situacao = 'em_analise' and t.situacao = 'aprovado'),
   'banners_analise', (select count(*) from banners where situacao = 'em_analise'), 'ocorrencias', (select count(*) from ocorrencias where situacao = 'aberta'), 'chamados', (select count(*) from chamados where resposta = '' or resolveu = false),
-  'trabalhadores', (select count(*) from trabalhadores where situacao = 'aprovado'), 'empresas', (select count(*) from empresas where situacao = 'aprovada'), 'vagas_abertas', (select count(*) from vagas where situacao = 'aberta' and inicio > now()), 'turnos_mes', (select count(*) from turnos where situacao in ('concluido','resolvido') and mes(inicio) = mes(now())), 'taxas_mes', (select coalesce(sum(taxa), 0) from repasses where mes(criado_em) = mes(now()))); end $$;
+  'trabalhadores', (select count(*) from trabalhadores where situacao = 'aprovado'), 'empresas', (select count(*) from empresas where situacao = 'aprovada'), 'vagas_abertas', (select count(*) from vagas where situacao = 'aberta' and inicio > now()), 'turnos_mes', (select count(*) from turnos where situacao in ('concluido','resolvido') and mes(inicio) = mes(now())), 'taxas_mes', (select coalesce(sum(taxa), 0) from repasses where mes(criado_em) = mes(now())), 'adicionais_mes', (select coalesce(-sum(reservado), 0) from carteira_mov where tipo = 'adicional_pro' and mes(criado_em) = mes(now()))); end $$;
 create function adm_cadastros(p_tipo text, p_situacao text default null, p_q text default '') returns jsonb language plpgsql security definer set search_path = public, interno, pg_temp as $$
 declare q text := '%' || sem_acento(texto(p_q, 60)) || '%'; begin perform exige_admin(); perform audita('consultou cadastros', p_tipo, jsonb_build_object('busca', p_q));
   if p_tipo = 'trabalhador' then return (select coalesce(jsonb_agg(to_jsonb(t) - 'chave_pix' - 'contato_nome' - 'contato_fone' - 'base_lat' - 'base_lng' || jsonb_build_object('nota', (select nota from nota_trab(t.id)), 'email', (select email from auth.users a where a.id = t.id), 'documentos', (select coalesce(jsonb_agg(to_jsonb(d)), '[]') from documentos d where d.trabalhador_id = t.id)) order by t.criado_em), '[]') from (select * from trabalhadores where excluido_em is null and (p_situacao is null or situacao = p_situacao or (p_situacao = 'em_analise' and situacao = 'aprovado' and exists (select 1 from documentos d where d.trabalhador_id = trabalhadores.id and d.situacao = 'em_analise'))) and sem_acento(nome || ' ' || coalesce(cpf, '')) like q limit 200) t); end if;
@@ -1037,7 +1092,7 @@ declare c chamados; begin perform exige_admin(); if texto(p_texto, 2000) = '' th
 create function adm_config() returns jsonb language plpgsql stable security definer set search_path = public, interno, pg_temp as $$ begin perform exige_admin(); return jsonb_build_object('config', (select to_jsonb(c) from config c), 'categorias', (select jsonb_agg(to_jsonb(c) order by ordem) from categorias c)); end $$;
 create function adm_config_salvar(p jsonb) returns void language plpgsql security definer set search_path = public, interno, pg_temp as $$ begin perform exige_admin();
   if p->>'pagamentos_modo' = 'real' then perform erro('O modo real só pode ser ligado depois de integrar a instituição de pagamento.'); end if;
-  update config set taxa_pct = coalesce((p->>'taxa_pct')::numeric, taxa_pct), valor_hora_min = coalesce((p->>'valor_hora_min')::int, valor_hora_min), limite_turnos_mes = coalesce((p->>'limite_turnos_mes')::int, limite_turnos_mes), horas_cancel_tardio = coalesce((p->>'horas_cancel_tardio')::int, horas_cancel_tardio), minutos_falta = coalesce((p->>'minutos_falta')::int, minutos_falta), raio_checkin_m = coalesce((p->>'raio_checkin_m')::int, raio_checkin_m), horas_confirmar = coalesce((p->>'horas_confirmar')::int, horas_confirmar), banner_pequeno_dia = coalesce((p->>'banner_pequeno_dia')::int, banner_pequeno_dia), banner_grande_dia = coalesce((p->>'banner_grande_dia')::int, banner_grande_dia) where id = 1; perform audita('configuração alterada', 'config', p);
+  update config set taxa_pct = coalesce((p->>'taxa_pct')::numeric, taxa_pct), taxa_pro_pct = coalesce((p->>'taxa_pro_pct')::numeric, taxa_pro_pct), adicional_pro = coalesce((p->>'adicional_pro')::int, adicional_pro), pro_min_turnos = coalesce((p->>'pro_min_turnos')::int, pro_min_turnos), pro_min_nota = coalesce((p->>'pro_min_nota')::numeric, pro_min_nota), pro_dias_sem_falta = coalesce((p->>'pro_dias_sem_falta')::int, pro_dias_sem_falta), valor_hora_min = coalesce((p->>'valor_hora_min')::int, valor_hora_min), limite_turnos_mes = coalesce((p->>'limite_turnos_mes')::int, limite_turnos_mes), horas_cancel_tardio = coalesce((p->>'horas_cancel_tardio')::int, horas_cancel_tardio), minutos_falta = coalesce((p->>'minutos_falta')::int, minutos_falta), raio_checkin_m = coalesce((p->>'raio_checkin_m')::int, raio_checkin_m), horas_confirmar = coalesce((p->>'horas_confirmar')::int, horas_confirmar), banner_pequeno_dia = coalesce((p->>'banner_pequeno_dia')::int, banner_pequeno_dia), banner_grande_dia = coalesce((p->>'banner_grande_dia')::int, banner_grande_dia) where id = 1; perform audita('configuração alterada', 'config', p);
 exception when check_violation then perform erro('Algum valor está fora do permitido.'); end $$;
 create function adm_categoria_ativa(p_id text, p_on boolean) returns void language plpgsql security definer set search_path = public, interno, pg_temp as $$ begin perform exige_admin(); update categorias set ativa = p_on where id = p_id; perform audita(case when p_on then 'categoria ligada' else 'categoria desligada' end, p_id); end $$;
 create function adm_auditoria() returns jsonb language plpgsql stable security definer set search_path = public, interno, pg_temp as $$ begin perform exige_admin(); return (select coalesce(jsonb_agg(to_jsonb(a) order by id desc), '[]') from (select * from auditoria order by id desc limit 300) a); end $$;

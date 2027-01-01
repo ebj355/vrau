@@ -10,7 +10,7 @@ import { rpc } from '@/lib/api'
 import { entregarArquivo } from '@/lib/arquivos'
 import { avisar } from '@/lib/aviso'
 
-const FATOS = ['A empresa vê seu nome, foto, currículo e nota. Nunca CPF, telefone, endereço ou chave Pix.', 'Sua localização é lida só com o app aberto: para achar vagas e quando você avisa que chegou.', 'As fotos dos documentos ficam em área privada, vista só pela equipe Vrau.']
+const FATOS = ['A empresa vê seu nome, foto, currículo e nota. Nunca CPF, telefone, endereço ou chave Pix.', 'Se você for Pro, empresas da região com vaga só Pro veem seu primeiro nome, foto, nota e número de turnos. Para não aparecer, desligue os avisos de vagas novas.', 'Sua localização é lida só com o app aberto: para achar vagas e quando você avisa que chegou.', 'As fotos dos documentos ficam em área privada, vista só pela equipe Vrau.']
 
 export default function Privacidade() {
   const router = useRouter(), [feito, setFeito] = useState(false)

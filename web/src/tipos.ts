@@ -13,7 +13,7 @@ export interface Saldo { disponivel: number; reservado: number }
 export interface PessoaEquipe extends TrabPublico { turnos_aqui: number; ultimo: string; funcoes: string[] | null }
 export interface Movimento { id: number; tipo: string; descricao: string; disponivel: number; reservado: number; criado_em: string; turno_id: string | null; profissional: string | null; categoria: string | null; taxa: number | null; liquido: number | null }
 export interface Deposito { id: string; valor: number; modo: Config['pagamentos_modo']; pix_copia_cola: string; criado_em: string }
-export interface Financeiro extends Saldo { modo: Config['pagamentos_modo']; pago_profissionais: number; taxas: number; banners: number; depositos_pendentes: Deposito[]; extrato: Movimento[] }
+export interface Financeiro extends Saldo { modo: Config['pagamentos_modo']; pago_profissionais: number; taxas: number; banners: number; adicionais: number; depositos_pendentes: Deposito[]; extrato: Movimento[] }
 export interface Banner { id: string; vaga_id: string; tamanho: 'pequeno' | 'grande'; titulo: string; dias: number; valor: number; situacao: 'em_analise' | 'aprovado' | 'recusado'; motivo: string; inicio: string | null; fim: string | null; vistas: number; toques: number; criado_em: string; categoria: string; categoria_id: string; vaga_inicio: string; no_ar: boolean }
 export interface AvaliacaoRecebida { id: string; nome: string; estrelas: number; tags: string[]; comentario: string; resposta: string; criado_em: string }
 export interface Avaliacoes { nota: number | null; total: number; distribuicao: Record<string, number>; tags_boas: Record<string, number>; tags_ruins: Record<string, number>; recebidas: AvaliacaoRecebida[]; feitas: Omit<AvaliacaoRecebida, 'tags' | 'resposta'>[] }
@@ -24,7 +24,7 @@ export interface Desempenho {
 }
 
 export interface DocAdmin { id: string; tipo: string; path: string; situacao: SituacaoDoc; motivo: string; enviado_em: string }
-export interface PainelAdmin { trabalhadores_analise: number; empresas_analise: number; documentos_analise: number; banners_analise: number; ocorrencias: number; chamados: number; trabalhadores: number; empresas: number; vagas_abertas: number; turnos_mes: number; taxas_mes: number }
+export interface PainelAdmin { trabalhadores_analise: number; empresas_analise: number; documentos_analise: number; banners_analise: number; ocorrencias: number; chamados: number; trabalhadores: number; empresas: number; vagas_abertas: number; turnos_mes: number; taxas_mes: number; adicionais_mes: number }
 export interface TrabAdmin { id: string; nome: string; cpf: string | null; nascimento: string; telefone: string; email: string; foto_path: string | null; resumo: string; cursos: string; experiencias: string; base_endereco: string; situacao: Trabalhador['situacao']; motivo: string; nota: number | null; criado_em: string; documentos: DocAdmin[] }
 export interface EmpresaAdmin extends Omit<Empresa, 'papel' | 'minha_loja' | 'avaliacoes' | 'membros' | 'documentos' | 'lojas'> { lojas: Loja[] | null; donos: string[] | null; documentos: DocAdmin[] }
 export interface BannerAdmin extends Omit<Banner, 'no_ar'> { empresa: string; liquido: number }

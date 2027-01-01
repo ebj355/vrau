@@ -10,7 +10,7 @@ O Vrau liga empresas que precisam de gente para um turno a pessoas que querem um
 
 **Situação:** app, site, painel e banco funcionam juntos no teste local. Ainda não foi publicado, e o pagamento é simulado.
 
-[A ideia](#a-ideia) · [Telas](#telas) · [Como funciona](#como-funciona) · [Lógica](#lógica) · [Estrutura](#estrutura) · [Rodar](#rodar-no-computador) · [Marca](#marca)
+[A ideia](#a-ideia) · [Telas](#telas) · [Como funciona](#como-funciona) · [Como ganha dinheiro](#como-o-vrau-ganha-dinheiro) · [Lógica](#lógica) · [Estrutura](#estrutura) · [Rodar](#rodar-no-computador) · [Marca](#marca)
 
 ## A ideia
 
@@ -19,7 +19,7 @@ Um garçom falta no sábado. O mercado precisa de um repositor só na véspera d
 O Vrau junta os dois lados com três regras simples:
 
 - **Perto:** as vagas aparecem por distância, no raio que a pessoa escolhe.
-- **Claro:** o profissional vê o valor líquido antes de pedir.
+- **Claro:** o valor que está na vaga é o valor que o profissional recebe.
 - **Combinado:** a diária fica reservada quando o turno é confirmado e é liberada quando ele termina.
 
 O profissional escolhe cada turno. Recusar uma vaga não prejudica o perfil.
@@ -31,7 +31,7 @@ O profissional escolhe cada turno. Recusar uma vaga não prejudica o perfil.
 <p>
   <img src="docs/capturas/app-abertura.png" alt="Abertura do app" width="190">
   <img src="docs/capturas/app-inicio.png" alt="Início com vagas por perto" width="190">
-  <img src="docs/capturas/app-vaga.png" alt="Detalhe da vaga com o valor líquido" width="190">
+  <img src="docs/capturas/app-vaga.png" alt="Detalhe da vaga com o valor que a pessoa recebe" width="190">
   <img src="docs/capturas/app-turno.png" alt="Turno com os códigos de chegada" width="190">
 </p>
 
@@ -54,11 +54,90 @@ A empresa também pode marcar **confirmação na hora**: quem pedir primeiro e c
 
 <p align="center"><img src="docs/diagramas/situacoes-do-turno.png" alt="Situações do turno: pedido, confirmado, em turno, concluído, falta, em análise, resolvido e encerrado" width="620"></p>
 
-### Para onde vai o dinheiro
+## Como o Vrau ganha dinheiro
 
-Exemplo com uma diária de R$ 200,00:
+São três fontes. A primeira já funciona no sistema, com dinheiro simulado. As outras duas são os próximos passos.
 
-<p align="center"><img src="docs/diagramas/dinheiro.png" alt="Caminho do dinheiro: depósito, saldo, reserva de R$ 200,00, R$ 176,00 para o profissional e R$ 24,00 de taxa" width="100%"></p>
+| Fonte | Quem paga | Situação |
+|---|---|---|
+| Taxa por turno | Empresa | Pronta no teste local |
+| Vaga urgente | Empresa | Banners prontos. Falta o topo da lista e o selo |
+| Vrau Pro | Empresa (adicional em vaga só Pro) | Pronto no teste local |
+
+### 1. Taxa por turno
+
+A empresa coloca saldo na carteira e define quanto vai gastar por pessoa. Na mesma hora, o formulário mostra a divisão. Exemplo com um total de R$ 200,00:
+
+| | Valor | Quem vê |
+|---|---|---|
+| Valor na vaga | **R$ 176,00** | Empresa e profissional |
+| Taxa do Vrau (12%) | R$ 24,00 | Só a empresa |
+| Total da empresa | R$ 200,00 | Só a empresa |
+
+A vaga já é publicada com R$ 176,00. O profissional trabalha e recebe R$ 176,00. Ele nunca vê um valor maior que depois diminui.
+
+<p align="center"><img src="docs/diagramas/dinheiro.png" alt="Caminho do dinheiro: a empresa deposita, R$ 200,00 ficam reservados, o profissional recebe os R$ 176,00 da vaga e o Vrau fica com R$ 24,00" width="100%"></p>
+
+O Vrau só ganha a taxa quando o turno termina. Se houver falta ou cancelamento, a reserva volta para a empresa.
+
+### 2. Vaga urgente
+
+Publicar é sempre grátis. Quem tem pressa paga para aparecer primeiro, e o destaque depende de quanto investe:
+
+| Plano | Topo da lista | Selo "Urgente" | Banner | Preço inicial ⚙ |
+|---|---|---|---|---|
+| Normal | | | | Grátis |
+| Urgente | Sim | Sim | Reduzido, na vitrine "Em destaque" | R$ 14,90 por dia |
+| Urgente Mais | Sim, antes do Urgente | Sim | Grande, no início, na lista e na busca | R$ 39,90 por dia |
+
+Toda vaga paga aparece também como "Patrocinado", para o profissional saber por que ela está no topo. O topo vale dentro do raio de quem procura: uma vaga longe demais não passa na frente.
+
+### 3. Vrau Pro: trabalhar bem é recompensado
+
+O selo é conquistado, nunca comprado. É Pro quem:
+
+- concluiu **5 turnos** ou mais;
+- tem **nota 4,7** ou mais;
+- não faltou nos últimos **60 dias**;
+- não teve, no mesmo prazo, um problema relatado pela empresa e decidido por inteiro contra ele.
+
+Recusar vaga não tira o selo.
+
+**Para o profissional:** a taxa cai de 12% para **10%**, então ele recebe mais. Numa vaga de R$ 200,00 no total, recebe R$ 180,00 em vez de R$ 176,00.
+
+**Para a empresa:** pode publicar uma **vaga só Pro** e convidar profissionais Pro da região, mesmo quem nunca trabalhou com ela. Custa **R$ 6,00** a mais por pessoa confirmada, cobrados só quando há pagamento.
+
+| Vaga de R$ 200,00 | Profissional recebe | Empresa paga | Vrau fica com |
+|---|---|---|---|
+| Profissional comum | R$ 176,00 | R$ 200,00 | R$ 24,00 |
+| Profissional Pro, vaga normal | R$ 180,00 | R$ 200,00 | R$ 20,00 |
+| Vaga só Pro | R$ 180,00 | R$ 206,00 | R$ 26,00 |
+
+Todos os números acima são ⚙ e a equipe ajusta no painel.
+
+Mais adiante, uma assinatura opcional de ferramentas (currículo para usar fora do app, relatório de ganhos, cursos), sem mexer na ordem das listas. Ela só entra depois do parecer de um advogado, porque a Justiça do Trabalho tem decisões diferentes sobre cobrar de quem procura trabalho.
+
+### Ordem para crescer
+
+1. **Começar pela taxa.** Ela só é cobrada quando há resultado, então é fácil para a empresa aceitar.
+2. **Ligar a vaga urgente** quando houver profissionais suficientes na região para responder rápido.
+3. **Criar uma taxa mínima por turno**, para os turnos pequenos também cobrirem o custo do Pix e do atendimento.
+4. **Oferecer plano mensal a redes** com várias lojas: taxa menor em troca de volume fixo.
+5. **Lançar a assinatura por último**, quando houver bastante gente usando.
+
+### Conta de exemplo
+
+Turno com total médio de R$ 180,00, taxa de 12% e uma em cada dez vagas urgente por um dia, metade em cada plano:
+
+| Turnos por mês | Taxas | Urgentes | Receita do Vrau |
+|---|---|---|---|
+| 100 | R$ 2.160,00 | R$ 274,00 | R$ 2.434,00 |
+| 500 | R$ 10.800,00 | R$ 1.370,00 | R$ 12.170,00 |
+| 2.000 | R$ 43.200,00 | R$ 5.480,00 | R$ 48.680,00 |
+
+É uma simulação, não uma previsão. Ainda faltam impostos, Pix, atendimento e divulgação.
+
+A tabela não conta o Pro. Com 500 turnos por mês, se 150 forem feitos por profissionais Pro, a taxa menor custa R$ 540,00. O adicional de R$ 6,00 cobre essa diferença quando pelo menos 90 desses turnos são em vaga só Pro.
 
 ## Lógica
 
@@ -66,7 +145,9 @@ Todas as regras ficam no banco. O app e o site só mostram o resultado, então m
 
 | Assunto | Regra |
 |---|---|
-| Taxa ⚙ | 12%, descontada da diária. Fica gravada na vaga ao publicar |
+| Taxa ⚙ | 12% do total que a empresa define, 10% para quem é Pro. A vaga já mostra o valor sem ela |
+| Selo Pro ⚙ | 5 turnos, nota 4,7, sem falta nem problema confirmado em 60 dias |
+| Vaga só Pro ⚙ | Adicional de R$ 6,00 por pessoa, só quando há pagamento |
 | Limite ⚙ | Até 2 turnos por mês do mesmo profissional na mesma empresa |
 | Duração ⚙ | De 2 a 10 horas, com intervalo obrigatório nos turnos acima de 4 horas |
 | Valor mínimo ⚙ | O profissional recebe pelo menos R$ 12,00 líquidos por hora |
@@ -116,6 +197,7 @@ node servidor.mjs
 |---|---|---|
 | `empresa@vrau.local` | Dona do Mercado Bom Dia | http://localhost:8787/painel |
 | `trabalhador@vrau.local` | Maria Souza | http://localhost:8787/app |
+| `pro@vrau.local` | Carla Mendes, que já é Pro | http://localhost:8787/app |
 | `equipe@vrau.local` | Equipe Vrau | http://localhost:8787/equipe |
 
 O código de entrada é sempre `123456`. Essas contas só existem no teste local, e pessoas, empresas e dinheiro são fictícios.
@@ -144,6 +226,8 @@ Letra: Figtree. Arquivos do logo em [`compartilhado/marca`](compartilhado/marca)
 - [ ] APK testado em celular de verdade
 - [ ] Revisão do modelo, dos termos e da privacidade por um advogado
 - [ ] Pagamento real com uma instituição parceira
+- [ ] Vaga urgente: topo da lista e selo
+- [ ] Assinatura de ferramentas, depois do parecer jurídico
 - [ ] Publicação na Play Store
 
 O passo a passo está em [`O QUE FAZER.md`](O%20QUE%20FAZER.md) e [`docs/PUBLICAR.md`](docs/PUBLICAR.md). O guia técnico está em [`docs/PARA-DESENVOLVER.md`](docs/PARA-DESENVOLVER.md).

@@ -23,14 +23,16 @@ const PESSOAS = [
   ['joao@vrau.local', 'João Lima', null, 'Gosto de atendimento e caixa.', '', 'Operador de caixa, mercado, 1 ano'],
   ['ana@vrau.local', 'Ana Paula Reis', null, 'Atendimento ao público e reposição.', '', 'Atendente, padaria, 2 anos'],
   ['rafael@vrau.local', 'Rafael Nunes', null, 'Reposição e controle de validade.', '', 'Repositor, mercado, 1 ano'],
+  ['pro@vrau.local', 'Carla Mendes', null, 'Cozinha e atendimento, sempre no horário.', 'Manipulação de alimentos', 'Cozinheira, restaurante, 3 anos'],
 ]
-// empresa, loja, função, dias à frente, entrada, saída, intervalo, valor, pessoas, currículo, modo, banner
+// empresa, loja, função, dias à frente, entrada, saída, intervalo, valor, pessoas, currículo, modo, banner, só Pro
 const VAGAS = [
   [0, 0, 'atendente', 1, '08:00', '16:00', 60, 16000, 2, false, 'analise', 'grande'], [0, 0, 'caixa', 2, '09:00', '15:00', 15, 13000, 1, false, 'analise', 'pequeno'],
   [0, 1, 'repositor', 3, '06:00', '12:00', 15, 12000, 3, false, 'imediata', ''], [1, 0, 'repositor', 1, '06:00', '12:00', 15, 12500, 2, false, 'imediata', ''],
   [2, 0, 'garcom', 1, '18:00', '23:00', 15, 18000, 2, false, 'analise', 'grande'], [2, 0, 'aux_cozinha', 2, '17:00', '23:00', 15, 14000, 1, false, 'imediata', 'pequeno'],
   [3, 0, 'caixa', 1, '13:00', '19:00', 15, 12000, 1, false, 'imediata', 'pequeno'], [4, 0, 'cozinheiro', 2, '11:00', '19:00', 60, 24000, 1, true, 'analise', ''],
   [5, 0, 'limpeza', 3, '08:00', '14:00', 15, 13000, 1, false, 'analise', ''], [6, 0, 'motoboy', 2, '18:00', '23:00', 15, 16000, 1, false, 'analise', 'pequeno'],
+  [0, 0, 'cozinheiro', 2, '10:00', '18:00', 60, 20000, 2, false, 'analise', '', true],
 ]
 
 export async function semear(db, pastaArquivos, demoDir) {
@@ -64,7 +66,9 @@ export async function semear(db, pastaArquivos, demoDir) {
   }
   await chamar(db, emp[0].u, 'emp_convidar_usuario', { p_empresa: emp[0].id, p_email: 'gerente@vrau.local', p_papel: 'gerente', p_loja: emp[0].lojas[1], p_nome: 'Paulo Vieira' })
   // histórico: turnos já feitos, com pagamento e avaliação (gravados com data passada)
-  const hist = [[0, 0, 0, 'atendente', 40, 5, 'Me explicaram tudo no começo do turno.', 5], [1, 0, 0, 'caixa', 9, 4, 'Bom ambiente. O intervalo atrasou um pouco.', 5], [2, 0, 1, 'atendente', 16, 5, 'Equipe muito atenciosa.', 5], [3, 0, 1, 'repositor', 23, 5, '', 4], [0, 3, 0, 'caixa', 33, 5, 'Padaria organizada.', 5], [1, 4, 0, 'garcom', 12, 5, 'Pagamento certinho.', 5], [2, 2, 0, 'garcom', 6, 5, 'Voltaria com certeza.', 5], [1, 0, 1, 'caixa', 37, 4, '', 5], [2, 0, 0, 'repositor', 44, 5, '', 5]]
+  const hist = [[0, 0, 0, 'atendente', 40, 5, 'Me explicaram tudo no começo do turno.', 5], [1, 0, 0, 'caixa', 9, 4, 'Bom ambiente. O intervalo atrasou um pouco.', 5], [2, 0, 1, 'atendente', 16, 5, 'Equipe muito atenciosa.', 5], [3, 0, 1, 'repositor', 23, 5, '', 4], [0, 3, 0, 'caixa', 33, 5, 'Padaria organizada.', 5], [1, 4, 0, 'garcom', 12, 5, 'Pagamento certinho.', 5], [2, 2, 0, 'garcom', 6, 5, 'Voltaria com certeza.', 5], [1, 0, 1, 'caixa', 37, 4, '', 5], [2, 0, 0, 'repositor', 44, 5, '', 5],
+    // cinco turnos bem avaliados: a conta pro@vrau.local já tem o selo
+    [4, 0, 0, 'atendente', 52, 5, '', 5], [4, 1, 0, 'repositor', 58, 5, '', 5], [4, 2, 0, 'garcom', 66, 5, '', 5], [4, 3, 0, 'caixa', 74, 5, '', 5], [4, 4, 0, 'cozinheiro', 81, 5, '', 5]]
   for (const [t, e, l, cat, dias, notaT, txt, notaE] of hist) {
     const E = emp[e], val = 15000
     const v = (await sql(`insert into vagas (empresa_id, loja_id, categoria_id, inicio, fim, intervalo_min, valor, taxa_pct, total) values ($1,$2,$3, date_trunc('hour', now()) - make_interval(days => $4), date_trunc('hour', now()) - make_interval(days => $4) + interval '8 hours', 60, $5, 12, 1) returning id`, [E.id, E.lojas[l], cat, dias, val])).rows[0].id
@@ -85,12 +89,12 @@ export async function semear(db, pastaArquivos, demoDir) {
 export async function renovarVagas(db) {
   if ((await db.query(`select count(*)::int n from vagas where inicio > now() and situacao = 'aberta'`)).rows[0].n >= 4) return
   const admin = (await usuarioPorEmail(db, 'equipe@vrau.local')).id
-  for (const [e, l, cat, dias, entrada, saida, intervalo_min, valor, total, pede_curriculo, modo, banner] of VAGAS) {
+  for (const [e, l, cat, dias, entrada, saida, intervalo_min, valor, total, pede_curriculo, modo, banner, so_pro] of VAGAS) {
     const u = (await usuarioPorEmail(db, EMPRESAS[e][0])).id
     const E = (await db.query(`select m.empresa_id id, array(select id::text from lojas where empresa_id = m.empresa_id order by criado_em) lojas from membros m where usuario_id = $1 and papel = 'dono'`, [u])).rows[0]
     if (!E) continue
     try {
-      await chamar(db, u, 'emp_publicar_vaga', { p_empresa: E.id, p: { loja_id: E.lojas[l], categoria_id: cat, data: diaSP(dias), entrada, saida, intervalo_min, valor, total, pede_curriculo, modo, banner, banner_dias: 3, requisitos: cat === 'motoboy' ? 'Moto e colete regulares.' : 'Calça comprida e sapato fechado.', equipamentos: cat === 'motoboy' ? 'Baú da empresa; moto própria.' : 'A empresa fornece avental e luvas.' } })
+      await chamar(db, u, 'emp_publicar_vaga', { p_empresa: E.id, p: { loja_id: E.lojas[l], categoria_id: cat, data: diaSP(dias), entrada, saida, intervalo_min, valor, total, pede_curriculo, modo, banner, so_pro, banner_dias: 3, requisitos: cat === 'motoboy' ? 'Moto e colete regulares.' : 'Calça comprida e sapato fechado.', equipamentos: cat === 'motoboy' ? 'Baú da empresa; moto própria.' : 'A empresa fornece avental e luvas.' } })
     } catch (x) { console.warn('Vaga de exemplo não publicada:', x.message) }
   }
   for (const b of (await db.query(`select id from banners where situacao = 'em_analise'`)).rows) await chamar(db, admin, 'adm_decidir_banner', { p_id: b.id, p_ok: true })

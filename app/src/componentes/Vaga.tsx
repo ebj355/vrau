@@ -10,19 +10,17 @@ import { Icone } from './Icone'
 import type { NomeIcone } from './icones'
 import { Apoio, T } from './Texto'
 
-export const pct = (n: number) => `${String(n).replace('.', ',')}%`
 export const textoPagamento = (m: Config['pagamentos_modo'] | undefined) => m === 'simulado' ? 'Pagamento simulado: nenhum dinheiro é movimentado nesta fase de testes.' : m === 'desligado' ? 'O pagamento pelo app ainda não foi ativado.' : 'O Vrau paga você por Pix depois que a empresa conclui o turno.'
 
-export function Pagamento({ v }: { v: Pick<Vaga, 'valor' | 'taxa' | 'taxa_pct' | 'liquido'> }) {
+// O app nunca mostra o total da empresa nem a taxa: o valor da vaga já é o que a pessoa recebe.
+export function Pagamento({ v }: { v: Pick<Vaga, 'liquido' | 'pro'> }) {
   const m = useConfig().data?.pagamentos_modo
   return (
     <Cartao>
       <T tam={16.5} peso={700} titulo>Seu pagamento</T>
-      <Par a="A empresa paga" b={reais(v.valor)} />
-      <Par a={`Taxa Vrau (${pct(v.taxa_pct)})`} b={`− ${reais(v.taxa)}`} />
-      <View style={{ height: 1, backgroundColor: cor.linha }} />
       <Par a="Você recebe" b={reais(v.liquido)} forte corB={cor.mataEscura} />
-      <Apoio>{textoPagamento(m)}</Apoio>
+      {v.pro && <T tam={14} peso={600} cor={cor.mataEscura}>Valor maior porque você é Pro.</T>}
+      <Apoio>Este é o valor que você recebe, sem descontos do Vrau. {textoPagamento(m)}</Apoio>
     </Cartao>
   )
 }

@@ -1,6 +1,6 @@
 -- Vrau · API do aplicativo e funções comuns. Todas recebem a identidade do login, nunca por parâmetro.
 create function publico_config() returns jsonb language sql stable security definer set search_path = public, interno, pg_temp as $$
-  select jsonb_build_object('taxa_pct', c.taxa_pct, 'valor_hora_min', c.valor_hora_min, 'limite_turnos_mes', c.limite_turnos_mes, 'horas_cancel_tardio', c.horas_cancel_tardio, 'minutos_falta', c.minutos_falta, 'duracao_max_min', c.duracao_max_min,
+  select jsonb_build_object('taxa_pct', c.taxa_pct, 'taxa_pro_pct', c.taxa_pro_pct, 'adicional_pro', c.adicional_pro, 'pro_min_turnos', c.pro_min_turnos, 'pro_min_nota', c.pro_min_nota, 'pro_dias_sem_falta', c.pro_dias_sem_falta, 'valor_hora_min', c.valor_hora_min, 'limite_turnos_mes', c.limite_turnos_mes, 'horas_cancel_tardio', c.horas_cancel_tardio, 'minutos_falta', c.minutos_falta, 'duracao_max_min', c.duracao_max_min,
     'raio_checkin_m', c.raio_checkin_m, 'horas_confirmar', c.horas_confirmar, 'banner_pequeno_dia', c.banner_pequeno_dia, 'banner_grande_dia', c.banner_grande_dia, 'pagamentos_modo', c.pagamentos_modo, 'ambiente', c.ambiente,
     'categorias', (select jsonb_agg(to_jsonb(k) order by k.ordem) from categorias k where k.ativa),
     'casos', (select jsonb_agg(to_jsonb(o) order by o.lado, o.ordem) from casos_ocorrencia o)) from config c where id = 1 $$;
@@ -88,7 +88,8 @@ declare u uuid := eu(); t trabalhadores; la float8 := (p->>'lat')::float8; ln fl
         and (coalesce(jsonb_array_length(p->'categorias'), 0) = 0 or p->'categorias' ? v.categoria_id)
         and (coalesce(jsonb_array_length(p->'periodos'), 0) = 0 or p->'periodos' ? periodo(v.inicio))
         and (p->>'empresa_id' is null or v.empresa_id = (p->>'empresa_id')::uuid)
-        and liquido(v.valor, v.taxa_pct) >= coalesce((p->>'valor_min')::int, 0)
+        and (not v.so_pro or eh_pro(u))
+        and liquido(v.valor, taxa_para(u, v.taxa_pct)) >= coalesce((p->>'valor_min')::int, 0)
         and (p->>'curriculo' is null or v.pede_curriculo = (p->>'curriculo')::boolean)
         and (not coalesce((p->>'favoritas')::boolean, false) or exists (select 1 from fav_vagas f where f.vaga_id = v.id and f.trabalhador_id = u))
         and (not coalesce((p->>'livres')::boolean, false) or exists (select 1 from agenda a where a.trabalhador_id = u and a.dia = local(v.inicio)::date and a.periodo = periodo(v.inicio)))
@@ -129,7 +130,7 @@ declare t trabalhadores := trab(); v vagas; l lojas; x turnos; m text; d float8;
   if p_lat is null or p_lng is null then p_lat := t.base_lat; p_lng := t.base_lng; end if;
   if p_lat is null then perform erro('Informe seu endereço ou permita a localização para pedir vagas.'); end if;
   d := km(p_lat, p_lng, l.lat, l.lng); if d > 50 then perform erro('Esta vaga está fora do seu raio de busca.'); end if;
-  insert into turnos (vaga_id, empresa_id, trabalhador_id, inicio, fim, situacao, valor, taxa_pct, recado, dist_km) values (v.id, v.empresa_id, t.id, v.inicio, v.fim, 'pedido', v.valor, v.taxa_pct, texto(p_recado, 400), d) returning * into x;
+  insert into turnos (vaga_id, empresa_id, trabalhador_id, inicio, fim, situacao, valor, taxa_pct, adicional, recado, dist_km) values (v.id, v.empresa_id, t.id, v.inicio, v.fim, 'pedido', v.valor, taxa_para(t.id, v.taxa_pct), v.adicional, texto(p_recado, 400), d) returning * into x;
   if v.modo = 'imediata' and not v.pede_curriculo then
     begin perform confirmar(x.id); auto_ok := true; exception when sqlstate 'P0001' then auto_ok := false; end; -- sem saldo: vira pedido comum
   end if;
@@ -188,6 +189,15 @@ declare u uuid := eu(); begin return jsonb_build_object(
   'meses', (select jsonb_agg(jsonb_build_object('mes', to_char(m, 'YYYY-MM'), 'valor', (select coalesce(sum(liquido), 0) from repasses r where r.trabalhador_id = u and mes(r.criado_em) = m::date)) order by m) from generate_series(mes(now()) - interval '5 months', mes(now()), interval '1 month') m),
   'extrato', (select coalesce(jsonb_agg(jsonb_build_object('turno_id', r.turno_id, 'categoria', c.nome, 'empresa', e.nome_fantasia, 'inicio', t.inicio, 'bruto', r.bruto, 'taxa', r.taxa, 'liquido', r.liquido, 'situacao', r.situacao, 'modo', r.modo, 'pago_em', r.pago_em, 'criado_em', r.criado_em) order by r.criado_em desc), '[]')
     from (select * from repasses where trabalhador_id = u order by criado_em desc limit 100) r join turnos t on t.id = r.turno_id join vagas v on v.id = t.vaga_id join categorias c on c.id = v.categoria_id join empresas e on e.id = t.empresa_id)); end $$;
+
+-- O que falta para o selo Pro.
+create function trab_pro() returns jsonb language plpgsql stable security definer set search_path = public, interno, pg_temp as $$
+declare t trabalhadores := trab(); k config := cfg(); begin
+  return jsonb_build_object('pro', eh_pro(t.id), 'min_turnos', k.pro_min_turnos, 'min_nota', k.pro_min_nota, 'dias_sem_falta', k.pro_dias_sem_falta, 'taxa_pct', k.taxa_pct, 'taxa_pro_pct', least(k.taxa_pct, k.taxa_pro_pct),
+    'turnos', (select count(*) from turnos x where x.trabalhador_id = t.id and (x.situacao = 'concluido' or (x.situacao = 'resolvido' and exists (select 1 from repasses r where r.turno_id = x.id)))),
+    'nota', (select nota from nota_trab(t.id)),
+    'problema_recente', problema_recente(t.id, k.pro_dias_sem_falta),
+    'falta_recente', exists (select 1 from turnos x where x.trabalhador_id = t.id and x.situacao = 'falta' and x.inicio > now() - make_interval(days => k.pro_dias_sem_falta) and not exists (select 1 from repasses r where r.turno_id = x.id))); end $$;
 
 create function trab_agenda() returns jsonb language sql stable security definer set search_path = public, interno, pg_temp as $$
   select coalesce(jsonb_agg(jsonb_build_object('dia', dia, 'periodo', periodo)), '[]') from agenda where trabalhador_id = eu() and dia >= local(now())::date $$;

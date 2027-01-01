@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { abrirBanco, chamar, usuarioPorEmail } from './base.mjs'
 import { renovarVagas, semear } from './demo.mjs'
+import { escutar } from './porta.mjs'
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url))
 export const CODIGO = '123456'
@@ -95,16 +96,17 @@ export async function criarServidor({ dados, demo = true, site = path.join(AQUI,
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const rede = process.argv.includes('--rede'), porta = Number(process.env.PORTA ?? 8787), dados = path.join(AQUI, 'dados')
+  const rede = process.argv.includes('--rede'), pedida = Number(process.env.PORTA ?? 8787), dados = path.join(AQUI, 'dados')
   if (process.argv.includes('--limpar')) { rmSync(dados, { recursive: true, force: true }); console.log('Dados de teste apagados.') }
   console.log('Preparando o Vrau (a primeira vez demora um pouco)...')
   const { servidor, fechar } = await criarServidor({ dados })
-  servidor.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? `A porta ${porta} já está em uso. Feche a outra janela do Vrau.` : e.message); process.exit(1) })
-  servidor.listen(porta, rede ? '0.0.0.0' : '127.0.0.1', () => {
-    console.log(`\n  VRAU RODANDO\n\n  Site das empresas:  http://localhost:${porta}\n  App no navegador:   http://localhost:${porta}/app\n  Equipe Vrau:        http://localhost:${porta}/equipe\n\n  Contas de teste (código ${CODIGO}):\n    empresa@vrau.local   trabalhador@vrau.local   equipe@vrau.local\n`)
+  const porta = await escutar(servidor, pedida, rede ? '0.0.0.0' : '127.0.0.1').catch((e) => { console.error(e.message); process.exit(1) })
+  if (porta !== pedida) console.log(`\n  O Windows não liberou a porta ${pedida}. Usando a ${porta}.`)
+  {
+    console.log(`\n  VRAU RODANDO\n\n  Site das empresas:  http://localhost:${porta}\n  App no navegador:   http://localhost:${porta}/app\n  Equipe Vrau:        http://localhost:${porta}/equipe\n\n  Contas de teste (código ${CODIGO}):\n    empresa@vrau.local   trabalhador@vrau.local   pro@vrau.local   equipe@vrau.local\n`)
     if (rede) for (const l of Object.values(networkInterfaces()).flat()) if (l.family === 'IPv4' && !l.internal) console.log(`  No celular (mesmo Wi-Fi): http://${l.address}:${porta}/app`)
     console.log('\n  Para parar, feche esta janela.')
     if (process.argv.includes('--abrir') && process.platform === 'win32') for (const u of ['', '/app']) spawn('cmd', ['/c', 'start', '', `http://localhost:${porta}${u}`], { stdio: 'ignore', detached: true }).unref()
-  })
+  }
   for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => fechar().finally(() => process.exit(0)))
 }

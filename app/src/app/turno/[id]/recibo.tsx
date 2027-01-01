@@ -6,7 +6,6 @@ import { Carrega, Vazio } from '@/componentes/Estados'
 import { LogoVrau } from '@/componentes/Marca'
 import { Tela } from '@/componentes/Tela'
 import { Apoio, T } from '@/componentes/Texto'
-import { pct } from '@/componentes/Vaga'
 import { PAGO } from '@/componentes/TurnoPartes'
 import { useTurno } from '@/lib/consultas'
 import { cor } from '@/tema'
@@ -24,7 +23,6 @@ export default function Recibo() {
             <View><Apoio>Você recebe</Apoio><T tam={36} peso={800}>{reais(r.liquido)}</T></View>
             <View style={{ height: 1, backgroundColor: cor.linha }} />
             <Par a="Serviço" b={t.categoria} /><Par a="Empresa" b={`${t.empresa}, ${t.loja}`} /><Par a="Turno" b={quando(t)} />
-            <Par a="Valor bruto" b={reais(r.bruto)} /><Par a={`Taxa Vrau (${pct(t.taxa_pct)})`} b={`− ${reais(r.taxa)}`} />
             {r.pago_em && <Par a="Pago em" b={`${dia(r.pago_em)}, ${hora(r.pago_em)}`} />}
             <Apoio selectable tam={12}>Turno {t.id}</Apoio>
           </Cartao>

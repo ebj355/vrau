@@ -86,6 +86,26 @@ create function interno.nota_empresa(p uuid) returns table (nota numeric, qtd in
 create function interno.nota_trab(p uuid) returns table (nota numeric, qtd int) language sql stable as $$
   select round(avg(estrelas), 1), count(*)::int from public.avaliacoes where trabalhador_id = p and autor = 'E' $$;
 
+-- Problema relatado pela empresa e decidido (pela equipe ou por acordo) sem nada a pagar ao profissional.
+create function interno.problema_recente(p_trab uuid, p_dias int) returns boolean language sql stable as $$
+  select exists (select 1 from public.ocorrencias o join public.turnos t on t.id = o.turno_id
+    where t.trabalhador_id = p_trab and o.aberta_por = 'E' and o.situacao = 'resolvida' and o.pct = 0 and o.resolvida_em > now() - make_interval(days => p_dias)) $$;
+create function interno.eh_pro(p_trab uuid) returns boolean language sql stable as $$
+  select coalesce((select t.situacao = 'aprovado' and t.excluido_em is null
+    and (select count(*) from public.turnos x where x.trabalhador_id = t.id and (x.situacao = 'concluido' or (x.situacao = 'resolvido' and exists (select 1 from public.repasses r where r.turno_id = x.id)))) >= k.pro_min_turnos
+    and coalesce((select n.nota from interno.nota_trab(t.id) n), 0) >= k.pro_min_nota
+    and not interno.problema_recente(t.id, k.pro_dias_sem_falta)
+    and not exists (select 1 from public.turnos x where x.trabalhador_id = t.id and x.situacao = 'falta' and x.inicio > now() - make_interval(days => k.pro_dias_sem_falta) and not exists (select 1 from public.repasses r where r.turno_id = x.id))
+  from public.trabalhadores t, public.config k where t.id = p_trab and k.id = 1), false) $$;
+-- A taxa do profissional Pro nunca é maior que a da vaga.
+create function interno.taxa_para(p_trab uuid, p_pct numeric) returns numeric language sql stable as $$
+  select case when interno.eh_pro(p_trab) then least(p_pct, (select taxa_pro_pct from public.config where id = 1)) else p_pct end $$;
+-- Quem a empresa pode chamar direto numa vaga só Pro: Pro, perto, com avisos de vagas ligados e sem impedimento.
+create function interno.pro_disponivel(p_trab uuid, p_vaga uuid) returns boolean language plpgsql stable as $$ begin
+  return exists (select 1 from public.vagas v join public.lojas l on l.id = v.loja_id join public.trabalhadores t on t.id = p_trab
+    where v.id = p_vaga and v.so_pro and t.excluido_em is null and t.base_lat is not null and (t.notif->>'vagas')::boolean and interno.km(t.base_lat, t.base_lng, l.lat, l.lng) <= t.raio_km)
+    and interno.eh_pro(p_trab) and interno.impedimento(p_trab, p_vaga) is null; end $$;
+
 create function interno.banner_ativo(p_vaga uuid) returns public.banners language sql stable as $$
   select b.* from public.banners b where b.vaga_id = p_vaga and b.situacao = 'aprovado' and now() between b.inicio and b.fim order by b.tamanho limit 1 $$;
 
@@ -93,14 +113,14 @@ create function interno.vaga_json(v public.vagas, p_lat double precision default
   select jsonb_build_object('id', v.id, 'categoria_id', c.id, 'categoria', c.nome, 'empresa_id', e.id, 'empresa', e.nome_fantasia, 'segmento', e.segmento, 'logo_path', e.logo_path,
     'empresa_nota', n.nota, 'empresa_avaliacoes', n.qtd, 'loja_id', l.id, 'loja', l.nome, 'endereco', l.endereco, 'bairro', l.bairro, 'cidade', l.cidade, 'lat', l.lat, 'lng', l.lng,
     'dist_km', case when p_lat is not null then round(interno.km(p_lat, p_lng, l.lat, l.lng)::numeric, 1) end,
-    'inicio', v.inicio, 'fim', v.fim, 'periodo', interno.periodo(v.inicio), 'intervalo_min', v.intervalo_min, 'valor', v.valor, 'taxa_pct', v.taxa_pct, 'taxa', interno.taxa(v.valor, v.taxa_pct), 'liquido', interno.liquido(v.valor, v.taxa_pct),
-    'liquido_hora', round(interno.liquido(v.valor, v.taxa_pct) / greatest(1, (extract(epoch from v.fim - v.inicio) / 60 - v.intervalo_min) / 60.0))::int,
+    'inicio', v.inicio, 'fim', v.fim, 'periodo', interno.periodo(v.inicio), 'intervalo_min', v.intervalo_min, 'valor', v.valor, 'taxa_pct', tx.pct, 'taxa', interno.taxa(v.valor, tx.pct), 'liquido', interno.liquido(v.valor, tx.pct), 'pro', tx.pct < v.taxa_pct, 'so_pro', v.so_pro, 'adicional', v.adicional,
+    'liquido_hora', round(interno.liquido(v.valor, tx.pct) / greatest(1, (extract(epoch from v.fim - v.inicio) / 60 - v.intervalo_min) / 60.0))::int,
     'total', v.total, 'ocupadas', interno.ocupadas(v.id), 'requisitos', v.requisitos, 'equipamentos', v.equipamentos, 'pede_curriculo', v.pede_curriculo, 'modo', v.modo, 'situacao', v.situacao,
     'banner', b.tamanho, 'banner_id', b.id, 'banner_titulo', b.titulo,
     'favorita', p_trab is not null and exists (select 1 from public.fav_vagas f where f.trabalhador_id = p_trab and f.vaga_id = v.id),
     'ja_trabalhou', p_trab is not null and exists (select 1 from public.turnos t where t.trabalhador_id = p_trab and t.empresa_id = e.id and t.situacao = 'concluido'))
   from public.empresas e join public.lojas l on l.id = v.loja_id join public.categorias c on c.id = v.categoria_id
-  left join lateral interno.nota_empresa(e.id) n on true left join lateral interno.banner_ativo(v.id) b on true where e.id = v.empresa_id $$;
+  cross join lateral (select interno.taxa_para(p_trab, v.taxa_pct) pct) tx left join lateral interno.nota_empresa(e.id) n on true left join lateral interno.banner_ativo(v.id) b on true where e.id = v.empresa_id $$;
 
 -- Por que este trabalhador não pode ficar com esta vaga agora (null = pode).
 create function interno.impedimento(p_trab uuid, p_vaga uuid, p_ignora uuid default null) returns text language plpgsql stable as $$
@@ -110,6 +130,7 @@ declare t public.trabalhadores; v public.vagas; c public.categorias; e public.em
   if t.situacao <> 'aprovado' then return 'Seu cadastro precisa ser aprovado antes de pedir vagas.'; end if;
   if v.situacao = 'cancelada' or e.situacao <> 'aprovada' or not c.ativa then return 'Esta vaga não está mais disponível.'; end if;
   if p_ignora is null and (v.situacao = 'pausada' or not e.recebendo) then return 'Esta vaga não está recebendo pedidos agora.'; end if;
+  if p_ignora is null and v.so_pro and not interno.eh_pro(p_trab) then return 'Esta vaga é só para profissionais Pro.'; end if;
   if v.inicio <= now() then return 'O horário desta vaga já começou.'; end if;
   if interno.ocupadas(v.id) >= v.total then return 'Esta vaga já foi preenchida.'; end if;
   if exists (select 1 from public.membros where empresa_id = v.empresa_id and usuario_id = p_trab) then return 'Você faz parte desta empresa e não pode pedir a vaga.'; end if;
@@ -130,7 +151,7 @@ declare t public.turnos; m text; begin
   select * into t from public.turnos where id = p_turno for update;
   if t.situacao not in ('pedido','convite') then raise exception 'Este pedido já foi respondido.' using errcode = 'P0001'; end if;
   m := interno.impedimento(t.trabalhador_id, t.vaga_id, t.id); if m is not null then raise exception '%', m using errcode = 'P0001'; end if;
-  perform interno.mover(t.empresa_id, 'reserva', -t.valor, t.valor, 'Diária reservada', t.id);
+  perform interno.mover(t.empresa_id, 'reserva', -(t.valor + t.adicional), t.valor + t.adicional, case when t.adicional > 0 then 'Diária e adicional Pro reservados' else 'Diária reservada' end, t.id);
   update public.turnos set situacao = 'confirmado', cod_trab = interno.codigo(), cod_emp = interno.codigo(), atualizado_em = now() where id = t.id;
   -- pedidos do trabalhador que chocam com este horário deixam de valer
   update public.turnos set situacao = 'cancelado_trabalhador', cancel_motivo = 'Outro turno confirmado no mesmo horário', atualizado_em = now()
@@ -139,10 +160,13 @@ end $$;
 
 -- Paga o profissional a partir da reserva (ou do saldo disponível) e devolve o que sobrar da reserva.
 create function interno.pagar(t public.turnos, p_bruto int, p_da_reserva boolean) returns void language plpgsql as $$
-declare k public.config := interno.cfg(); tx int := interno.taxa(p_bruto, t.taxa_pct); begin
+declare k public.config := interno.cfg(); tx int := interno.taxa(p_bruto, t.taxa_pct); sobra int; begin
   if p_da_reserva then
     if p_bruto > 0 then perform interno.mover(t.empresa_id, 'pagamento', 0, -p_bruto, 'Diária paga', t.id); end if;
-    if p_bruto < t.valor then perform interno.mover(t.empresa_id, 'liberacao', t.valor - p_bruto, -(t.valor - p_bruto), 'Reserva devolvida ao saldo', t.id); end if;
+    -- o adicional Pro só é cobrado quando o profissional recebe alguma coisa
+    if p_bruto > 0 and t.adicional > 0 then perform interno.mover(t.empresa_id, 'adicional_pro', 0, -t.adicional, 'Adicional Pro', t.id); end if;
+    sobra := t.valor - p_bruto + case when p_bruto > 0 then 0 else t.adicional end;
+    if sobra > 0 then perform interno.mover(t.empresa_id, 'liberacao', sobra, -sobra, 'Reserva devolvida ao saldo', t.id); end if;
   elsif p_bruto > 0 then perform interno.mover(t.empresa_id, 'pagamento', -p_bruto, 0, 'Pagamento definido pela análise', t.id); end if;
   if p_bruto > 0 then
     insert into public.repasses (turno_id, trabalhador_id, bruto, taxa, liquido, modo, situacao, pago_em)
@@ -159,7 +183,7 @@ declare t public.turnos; begin
   perform interno.notificar(t.trabalhador_id, 'pagamento', 'Turno concluído', 'Você recebe ' || interno.reais(interno.liquido(t.valor, t.taxa_pct)) || case when p_auto then '. Confirmado automaticamente pelo prazo.' else '. Conte como foi o turno.' end, 'turno', t.id::text);
 end $$;
 
-create function interno.liberar_reserva(t public.turnos, p_desc text) returns void language sql as $$ select interno.mover(t.empresa_id, 'liberacao', t.valor, -t.valor, p_desc, t.id) $$;
+create function interno.liberar_reserva(t public.turnos, p_desc text) returns void language sql as $$ select interno.mover(t.empresa_id, 'liberacao', t.valor + t.adicional, -(t.valor + t.adicional), p_desc, t.id) $$;
 
 create function interno.resolver_ocorrencia(p_oc uuid, p_pct int, p_decisao text, p_acordo boolean) returns void language plpgsql as $$
 declare o public.ocorrencias; t public.turnos; bruto int; begin
@@ -184,11 +208,13 @@ create function interno.trab_publico(p_trab uuid, p_empresa uuid, p_quando times
     'faltas', (select count(*) from public.turnos x where x.trabalhador_id = t.id and x.situacao = 'falta'),
     'no_mes', interno.usados_no_mes(t.id, p_empresa, p_quando), 'limite_mes', (interno.cfg()).limite_turnos_mes,
     'favorito', exists (select 1 from public.fav_trabalhadores f where f.empresa_id = p_empresa and f.trabalhador_id = t.id),
+    'pro', interno.eh_pro(t.id),
     'favoritou_empresa', exists (select 1 from public.fav_empresas f where f.empresa_id = p_empresa and f.trabalhador_id = t.id))
   from public.trabalhadores t left join lateral interno.nota_trab(t.id) n on true where t.id = p_trab $$;
 
 create function interno.turno_json(t public.turnos, p_lado text) returns jsonb language sql stable as $$
-  select interno.vaga_json(v) || jsonb_build_object('id', t.id, 'vaga_id', t.vaga_id, 'situacao', t.situacao, 'inicio', t.inicio, 'fim', t.fim, 'valor', t.valor, 'taxa', interno.taxa(t.valor, t.taxa_pct), 'liquido', interno.liquido(t.valor, t.taxa_pct),
+  select interno.vaga_json(v) || jsonb_build_object('id', t.id, 'vaga_id', t.vaga_id, 'situacao', t.situacao, 'inicio', t.inicio, 'fim', t.fim, 'valor', t.valor, 'taxa', interno.taxa(t.valor, t.taxa_pct), 'liquido', interno.liquido(t.valor, t.taxa_pct), 'taxa_pct', t.taxa_pct, 'adicional', t.adicional, 'pro', t.taxa_pct < v.taxa_pct,
+    'liquido_hora', round(interno.liquido(t.valor, t.taxa_pct) / greatest(1, (extract(epoch from v.fim - v.inicio) / 60 - v.intervalo_min) / 60.0))::int,
     'recado', t.recado, 'dist_km', t.dist_km, 'chegada_em', t.chegada_em, 'chegada_dist_m', t.chegada_dist_m, 'inicio_em', t.inicio_em, 'saida_em', t.saida_em, 'concluido_em', t.concluido_em,
     'cancel_motivo', t.cancel_motivo, 'cancel_tardio', t.cancel_tardio, 'criado_em', t.criado_em,
     -- cada lado só vê o código do outro quando precisa conferir; o código do profissional nunca vai para a empresa

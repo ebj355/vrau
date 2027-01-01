@@ -4,6 +4,12 @@ create schema if not exists interno;
 create table config (
   id int primary key default 1 check (id = 1),
   taxa_pct numeric(5,2) not null default 12 check (taxa_pct between 0 and 50),
+  -- Vrau Pro: selo por mérito (nunca comprado). Taxa menor para o profissional; vaga só Pro tem adicional pago pela empresa.
+  taxa_pro_pct numeric(5,2) not null default 10 check (taxa_pro_pct between 0 and 50),
+  adicional_pro int not null default 600 check (adicional_pro between 0 and 10000),
+  pro_min_turnos int not null default 5 check (pro_min_turnos >= 1),
+  pro_min_nota numeric(2,1) not null default 4.7 check (pro_min_nota between 1 and 5),
+  pro_dias_sem_falta int not null default 60 check (pro_dias_sem_falta >= 0),
   valor_hora_min int not null default 1200 check (valor_hora_min >= 0),
   limite_turnos_mes int not null default 2 check (limite_turnos_mes between 1 and 31),
   horas_cancel_tardio int not null default 12,
@@ -101,6 +107,7 @@ create table vagas (
   pede_curriculo boolean not null default false,
   modo text not null default 'analise' check (modo in ('analise','imediata')),
   situacao text not null default 'aberta' check (situacao in ('aberta','pausada','cancelada')),
+  so_pro boolean not null default false, adicional int not null default 0 check (adicional >= 0),
   criada_por uuid, criada_em timestamptz not null default now(), check (fim > inicio)
 );
 create index vagas_inicio on vagas (inicio) where situacao = 'aberta'; create index vagas_empresa on vagas (empresa_id, inicio desc);
@@ -109,7 +116,7 @@ create table turnos (
   id uuid primary key default gen_random_uuid(), vaga_id uuid not null references vagas, empresa_id uuid not null references empresas,
   trabalhador_id uuid not null references trabalhadores, inicio timestamptz not null, fim timestamptz not null,
   situacao text not null check (situacao in ('pedido','convite','confirmado','em_turno','em_analise','concluido','resolvido','recusado','cancelado_trabalhador','cancelado_empresa','falta','expirado')),
-  valor int not null, taxa_pct numeric(5,2) not null, recado text not null default '', dist_km numeric(6,1),
+  valor int not null, taxa_pct numeric(5,2) not null, adicional int not null default 0 check (adicional >= 0), recado text not null default '', dist_km numeric(6,1),
   cod_trab text, cod_emp text, tentativas int not null default 0, tentativa_em timestamptz,
   chegada_em timestamptz, chegada_dist_m int, inicio_em timestamptz, saida_em timestamptz, concluido_em timestamptz,
   cancel_motivo text not null default '', cancel_tardio boolean not null default false,
@@ -122,7 +129,7 @@ create index turnos_ativos on turnos (situacao, inicio) where situacao in ('pedi
 -- Livro-caixa da empresa: só recebe linhas novas, nunca muda. Saldo = soma.
 create table carteira_mov (
   id bigint generated always as identity primary key, empresa_id uuid not null references empresas,
-  tipo text not null check (tipo in ('deposito','reserva','liberacao','pagamento','banner_reserva','banner','banner_devolvido')),
+  tipo text not null check (tipo in ('deposito','reserva','liberacao','pagamento','adicional_pro','banner_reserva','banner','banner_devolvido')),
   disponivel int not null, reservado int not null, turno_id uuid references turnos, banner_id uuid, descricao text not null, criado_em timestamptz not null default now()
 );
 create index carteira_emp on carteira_mov (empresa_id, id desc);

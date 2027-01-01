@@ -21,7 +21,7 @@ export function Escolha({ rotulo, dica, erro, opcoes, ...r }: Base & SelectHTMLA
 }
 /** Dinheiro em centavos: os números entram pela direita, como nos apps de banco. */
 export function CampoReais({ valor, muda, ...r }: Base & { valor: number; muda: (centavos: number) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
-  return <Campo {...r} inputMode="numeric" value={reais(valor)} onChange={(e) => muda(Math.min(99999999, Number(so(e.target.value))))} onFocus={(e) => { const c = e.currentTarget; requestAnimationFrame(() => c.setSelectionRange(99, 99)) }} />
+  return <Campo {...r} inputMode="numeric" value={reais(valor)} onChange={(e) => muda(Math.min(99999999, Number(so(e.target.value))))} onFocus={(e) => { const c = e.currentTarget; requestAnimationFrame(() => c.select()) }} />
 }
 export function Arquivo({ rotulo, dica, aceita = 'image/jpeg,image/png,image/webp,application/pdf', muda, atual }: { rotulo: string; dica?: ReactNode; aceita?: string; muda: (f: File) => void; atual?: string }) {
   const ref = useRef<HTMLInputElement>(null), [nome, setNome] = useState('')

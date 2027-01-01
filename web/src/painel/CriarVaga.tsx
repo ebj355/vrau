@@ -22,13 +22,15 @@ export default function CriarVaga({ base, fechar }: { base?: BaseVaga; fechar: (
   const [v, setV] = useState({
     categoria_id: base?.categoria_id ?? '', loja_id: (base?.loja_id && lojas.some((l) => l.id === base.loja_id) ? base.loja_id : loja) || (lojas[0]?.id ?? ''), valor: base?.valor ?? 15000, total: base?.total ?? 1,
     data: diaISO(1), entrada: base?.inicio ? relogio(base.inicio) : '08:00', saida: base?.fim ? relogio(base.fim) : '16:00', intervalo_min: base?.intervalo_min ?? 60,
-    requisitos: base?.requisitos ?? '', equipamentos: base?.equipamentos ?? '', pede_curriculo: base?.pede_curriculo ?? false, modo: base?.modo ?? 'analise', banner: '' as '' | 'pequeno' | 'grande', banner_dias: 1,
+    requisitos: base?.requisitos ?? '', equipamentos: base?.equipamentos ?? '', pede_curriculo: base?.pede_curriculo ?? false, modo: base?.modo ?? 'analise', so_pro: base?.so_pro ?? false, banner: '' as '' | 'pequeno' | 'grande', banner_dias: 1,
   })
   const m = (x: Partial<typeof v>) => { setV((a) => ({ ...a, ...x })); setErro('') }
   const publicar = useAcao(() => rpc<string>('emp_publicar_vaga', { p_empresa: empresa.id, p: v }), { ok: v.banner ? 'Vaga publicada. O banner foi para aprovação.' : 'Vaga publicada. Ela já aparece no app.', depois: () => { fechar(); ir('/painel/vagas') }, semAvisoDeErro: true })
   if (!cfg) return <Janela titulo="Criar vaga" gaveta larga fechar={fechar}><Esqueleto /></Janela>
 
   const cat = cfg.categorias.find((c) => c.id === v.categoria_id), taxa = Math.round((v.valor * cfg.taxa_pct) / 100), liquido = v.valor - taxa
+  const pctPro = Math.min(cfg.taxa_pct, cfg.taxa_pro_pct), liquidoPro = v.valor - Math.round((v.valor * pctPro) / 100), naVaga = v.so_pro ? liquidoPro : liquido
+  const adicional = v.so_pro ? cfg.adicional_pro : 0, porPessoa = v.valor + adicional
   const horasOk = /^\d\d:\d\d$/.test(v.entrada) && /^\d\d:\d\d$/.test(v.saida), dur = horasOk ? (minutos(v.saida) - minutos(v.entrada) + 1440) % 1440 || 1440 : 0, trabalha = Math.max(0, dur - v.intervalo_min)
   const minimo = Math.ceil((cfg.valor_hora_min * trabalha) / 60), abaixo = horasOk && liquido < minimo
   const diaBanner = { pequeno: cfg.banner_pequeno_dia, grande: cfg.banner_grande_dia }, banner = v.banner ? diaBanner[v.banner] * v.banner_dias : 0
@@ -47,7 +49,7 @@ export default function CriarVaga({ base, fechar }: { base?: BaseVaga; fechar: (
             <fieldset><legend>Função</legend><div className="escolhe-fun">{cfg.categorias.map((c) => <button key={c.id} type="button" aria-pressed={c.id === v.categoria_id} onClick={() => m({ categoria_id: c.id })}><Funcao cat={c} t={52} />{c.nome}</button>)}</div></fieldset>
             {cat && cat.exige_docs.length > 0 && <Alerta cor="info">Esta função aceita só quem tem {cat.idade_min} anos ou mais e documentos específicos aprovados.</Alerta>}
             <Escolha rotulo="Loja" value={v.loja_id} opcoes={lojas.map((l) => [l.id, `${l.nome}, ${l.endereco}`])} onChange={(e) => m({ loja_id: e.target.value })} />
-            <div className="g2"><CampoReais rotulo="Quanto você paga por pessoa" valor={v.valor} muda={(valor) => m({ valor })} dica={<>Profissional recebe <strong>{reais(liquido)}</strong></>} /><Campo rotulo="Quantas pessoas" type="number" min={1} max={50} value={v.total || ''} onChange={(e) => m({ total: Math.floor(Number(e.target.value)) })} /></div>
+            <div className="g2"><CampoReais rotulo="Total que você paga por pessoa" valor={v.valor} muda={(valor) => m({ valor })} dica={v.valor ? <>Já inclui a taxa do Vrau. Na vaga aparece <strong>{reais(naVaga)}</strong>{!v.so_pro && liquidoPro > liquido && <> e, para quem é Pro, {reais(liquidoPro)}</>}.</> : undefined} /><Campo rotulo="Quantas pessoas" type="number" min={1} max={50} value={v.total || ''} onChange={(e) => m({ total: Math.floor(Number(e.target.value)) })} /></div>
           </>}
           {passo === 1 && <>
             <Campo rotulo="Data" type="date" min={diaISO()} max={somaDias(diaISO(), 60)} value={v.data} onChange={(e) => m({ data: e.target.value })} />
@@ -59,6 +61,8 @@ export default function CriarVaga({ base, fechar }: { base?: BaseVaga; fechar: (
             <Area rotulo="O que a pessoa precisa saber ou levar" maxLength={600} value={v.requisitos} placeholder="Ex.: calça comprida e sapato fechado" onChange={(e) => m({ requisitos: e.target.value })} />
             <Area rotulo="Equipamentos que a empresa oferece" maxLength={400} value={v.equipamentos} placeholder="Ex.: avental, luvas e touca" onChange={(e) => m({ equipamentos: e.target.value })} />
             <Interruptor visivel rotulo="Pedir currículo" on={v.pede_curriculo} muda={(on) => m({ pede_curriculo: on, ...(on ? { modo: 'analise' } : {}) })} />
+            <Interruptor visivel rotulo="Chamar só profissionais Pro" on={v.so_pro} muda={(so_pro) => m({ so_pro })} />
+            <p className="ap">Pro é quem já fez {cfg.pro_min_turnos} turnos ou mais, tem nota a partir de {String(cfg.pro_min_nota).replace('.', ',')} e, nos últimos {cfg.pro_dias_sem_falta} dias, não faltou nem teve problema confirmado. Só eles veem a vaga, e você pode convidar quem está perto. Custa mais {reais(cfg.adicional_pro)} por pessoa confirmada, além do valor da vaga.</p>
             <fieldset><legend>Quem fica com a vaga</legend><div className="opcoes">
               <button type="button" aria-pressed={v.modo === 'analise'} onClick={() => m({ modo: 'analise' })}><UserRoundCheck size={24} aria-hidden /><span><strong>Eu aprovo</strong><small>Você vê o perfil e responde cada pedido.</small></span></button>
               <button type="button" aria-pressed={v.modo === 'imediata'} disabled={v.pede_curriculo} onClick={() => m({ modo: 'imediata' })}><Zap size={24} aria-hidden /><span><strong>Primeiro que aceitar</strong><small>{v.pede_curriculo ? 'Desligue o currículo para usar.' : 'Confirma na hora, enquanto houver saldo.'}</small></span></button></div></fieldset>
@@ -70,9 +74,9 @@ export default function CriarVaga({ base, fechar }: { base?: BaseVaga; fechar: (
           </>}
         </div>
         <aside className="resumo"><small>Como aparece no app</small>
-          <PreviaApp cat={cat} empresa={empresa.nome_fantasia} logo={empresa.logo_path} liquido={liquido} linha={horasOk && v.data ? `${rotuloDia(v.data)}, ${v.entrada} às ${v.saida}` : ''} forma={v.banner} />
-          <h3>Por pessoa</h3><Linha r="Você paga">{reais(v.valor)}</Linha><Linha r={`Taxa Vrau (${pct(cfg)})`}>{reais(-taxa)}</Linha><Linha r="Profissional recebe"><strong className="recebe">{reais(liquido)}</strong></Linha>
-          <h3>Total</h3><Linha r={plural(v.total || 0, 'pessoa', 'pessoas')}>{reais(v.valor * (v.total || 0))}</Linha>{banner > 0 && <Linha r={`Banner, ${plural(v.banner_dias, 'dia', 'dias')}`}>{reais(banner)}</Linha>}<Linha r={<strong>Você paga ao Vrau</strong>}><strong>{reais(v.valor * (v.total || 0) + banner)}</strong></Linha>
+          <PreviaApp cat={cat} empresa={empresa.nome_fantasia} logo={empresa.logo_path} liquido={naVaga} linha={horasOk && v.data ? `${rotuloDia(v.data)}, ${v.entrada} às ${v.saida}` : ''} forma={v.banner} />
+          <h3>Por pessoa</h3><Linha r="Valor na vaga"><strong className="recebe">{reais(naVaga)}</strong></Linha><Linha r={`Taxa do Vrau (${v.so_pro ? String(pctPro).replace('.', ',') + '%' : pct(cfg)})`}>{reais(v.valor - naVaga)}</Linha>{v.so_pro && <Linha r="Adicional Pro">{reais(adicional)}</Linha>}<Linha r="Você paga">{reais(porPessoa)}</Linha>
+          <h3>Total</h3><Linha r={plural(v.total || 0, 'pessoa', 'pessoas')}>{reais(porPessoa * (v.total || 0))}</Linha>{banner > 0 && <Linha r={`Banner, ${plural(v.banner_dias, 'dia', 'dias')}`}>{reais(banner)}</Linha>}<Linha r={<strong>Você paga ao Vrau</strong>}><strong>{reais(porPessoa * (v.total || 0) + banner)}</strong></Linha>
           <p className="ap"><CircleCheck size={16} aria-hidden />A diária só é reservada quando alguém é confirmado.</p></aside>
       </div>
     </Janela>)

@@ -4,7 +4,7 @@ import { useRpc } from '../lib/consultas'
 import type { Empresa, Saldo } from '../tipos'
 
 /** Dados para abrir "Criar vaga" já preenchida */
-export type BaseVaga = Partial<Pick<Vaga, 'categoria_id' | 'loja_id' | 'valor' | 'total' | 'intervalo_min' | 'requisitos' | 'equipamentos' | 'pede_curriculo' | 'modo' | 'inicio' | 'fim'>>
+export type BaseVaga = Partial<Pick<Vaga, 'categoria_id' | 'loja_id' | 'valor' | 'total' | 'intervalo_min' | 'requisitos' | 'equipamentos' | 'pede_curriculo' | 'so_pro' | 'modo' | 'inicio' | 'fim'>>
 export interface Portal {
   empresa: Empresa; loja: string; setLoja: (id: string) => void
   pode: { dono: boolean; vagas: boolean; dinheiro: boolean }; liberada: boolean

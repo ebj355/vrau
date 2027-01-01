@@ -14,8 +14,9 @@ export function Calculadora({ config, erro, denovo }: { config: Config | undefin
       <div className="calc-fun" role="group" aria-label="Escolha a função">{config.categorias.map((x) => <button key={x.id} type="button" aria-pressed={x.id === c?.id} aria-label={x.nome} title={x.nome} onClick={() => setCat(x.id)}><Funcao cat={x} t={44} /></button>)}</div>
       <label className="calc-val"><span>Você paga por pessoa</span><strong>{reais(valor)}</strong><input type="range" min={8000} max={40000} step={500} value={valor} onChange={(e) => setValor(Number(e.target.value))} aria-valuetext={reais(valor)} /></label>
       <div className="calc-n"><span>Pessoas</span><div>{[1, 2, 3, 5].map((k) => <button type="button" className="chip" key={k} aria-pressed={n === k} onClick={() => setN(k)}>{k}</button>)}</div></div>
-      <dl><div><dt>Profissional recebe</dt><dd>{reais(valor - taxa)}</dd></div><div><dt>Taxa do Vrau ({String(config.taxa_pct).replace('.', ',')}%)</dt><dd>{reais(taxa)}</dd></div><div className="tot"><dt>Total para sua empresa</dt><dd>{reais(valor * n)}</dd></div></dl>
+      <dl><div><dt>Valor na vaga, para o profissional</dt><dd>{reais(valor - taxa)}</dd></div><div><dt>Taxa do Vrau ({String(config.taxa_pct).replace('.', ',')}%)</dt><dd>{reais(taxa)}</dd></div><div className="tot"><dt>Total para sua empresa</dt><dd>{reais(valor * n)}</dd></div></dl>
       <Link className="bt cheio" to="/cadastro">Cadastrar empresa grátis</Link>
+      <small>Quem é Pro paga taxa de {String(Math.min(config.taxa_pct, config.taxa_pro_pct)).replace('.', ',')}% e recebe mais. Vaga só Pro tem adicional de {reais(config.adicional_pro)} por pessoa.</small>
       <small>Simulação. O valor é você quem define, a partir do mínimo por hora da plataforma.</small>
     </div>)
 }

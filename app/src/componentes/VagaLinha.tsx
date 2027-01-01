@@ -36,6 +36,7 @@ export const VagaLinha = memo(function VagaLinha({ v }: { v: Vaga }) {
       <View style={e.pe}>
         <View style={e.marcas}>
           {v.banner && <Etiqueta texto="Patrocinado" tom="ambar" />}
+          {v.so_pro && <Etiqueta texto="Só Pro" tom="verde" />}
           {v.pede_curriculo ? <Etiqueta texto="Pede currículo" tom="azul" /> : v.modo === 'imediata' && <Etiqueta texto="Confirma na hora" tom="verde" />}
           {v.total - v.ocupadas > 1 && <Etiqueta texto={`${v.total - v.ocupadas} lugares`} />}
         </View>

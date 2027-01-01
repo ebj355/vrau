@@ -27,7 +27,8 @@ export default function Divulgacao() {
   useTitulo('Gente para o turno que sua empresa precisa')
   const q = useConfig(), k = q.data, taxa = k ? `${String(k.taxa_pct).replace('.', ',')}%` : null
   const perguntas: [string, string][] = [
-    ['Quanto custa para a empresa?', `Cadastrar e publicar é grátis. ${taxa ? `Em cada turno, a taxa do Vrau é de ${taxa} e sai da diária que você definiu.` : 'Em cada turno há uma taxa, mostrada antes de você publicar.'} Você vê o valor total antes de confirmar.`],
+    ['Quanto custa para a empresa?', `Cadastrar e publicar é grátis. ${taxa ? `Em cada turno, a taxa do Vrau é de ${taxa} e já está no total que você define. A vaga mostra só o que o profissional recebe.` : 'Em cada turno há uma taxa, mostrada antes de você publicar.'} Você vê o valor total antes de confirmar.`],
+    ['O que é o Vrau Pro?', 'É um selo que o profissional conquista fazendo turnos, com boa nota, sem faltas e sem problema confirmado. Ninguém compra. Você pode publicar uma vaga só para quem é Pro e convidar quem está perto, pagando um adicional por pessoa confirmada.'],
     ['E se a pessoa não aparecer?', `${k ? `Sem aviso de chegada em ${k.minutos_falta} minutos, o` : 'O'} sistema registra a falta e a diária reservada volta para o seu saldo.`],
     ['Posso chamar a mesma pessoa sempre?', `${k ? `Cada profissional pode fazer até ${k.limite_turnos_mes} turnos por mês com a mesma empresa. ` : ''}O Vrau é para trabalho avulso. Se você precisa de alguém todo dia, contrate com registro.`],
     ['Preciso aprovar cada candidato?', 'Você escolhe em cada vaga: aprovar um por um, com currículo se quiser, ou deixar com o primeiro que aceitar.'],
@@ -54,7 +55,7 @@ export default function Divulgacao() {
           <ul className="protecao">{PROTECAO.map(([I, t, d]) => <li key={t}><I size={24} aria-hidden /><strong>{t}</strong><p>{d}</p></li>)}</ul></section>
 
         <section id="trabalhadores" className="trabalhar"><div className="faixa">
-          <div><h2>Trabalhe perto de casa, no dia que você puder</h2><p>No app, você vê as vagas no mapa com o valor que vai receber, já sem a taxa. Escolhe o turno, vai e recebe.</p>
+          <div><h2>Trabalhe perto de casa, no dia que você puder</h2><p>No app, você vê as vagas no mapa com o valor exato que vai receber. Escolhe o turno, vai e recebe.</p>
             <ul><li><MapPin size={20} aria-hidden />Vagas por distância, valor e horário</li><li><Wallet size={20} aria-hidden />Diária reservada antes de você sair de casa</li><li><Star size={20} aria-hidden />Você também avalia a empresa</li></ul>
             {k?.ambiente === 'local' ? <a className="bt ambar" href="/app"><Smartphone size={18} aria-hidden />Abrir o app de teste</a> : PLAY_URL ? <a className="bt ambar" href={PLAY_URL} rel="noopener"><Smartphone size={18} aria-hidden />Baixar na Play Store</a> : <span className="breve"><Smartphone size={18} aria-hidden />Em breve na Play Store</span>}</div>
           <div className="celular" aria-hidden><div className="cel-topo">Vagas perto de você</div>{(k?.categorias ?? []).slice(2, 6).map((c, i) => <div className="cel-vaga" key={c.id}><Funcao cat={c} t={46} /><div><strong>{c.nome}</strong><small>{['Manhã', 'Tarde', 'Noite', 'Manhã'][i]}</small></div><i /></div>)}<small className="cel-nota">Ilustração do app</small></div>
