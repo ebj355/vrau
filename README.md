@@ -24,6 +24,8 @@ O Vrau junta os dois lados com três regras simples:
 
 O profissional escolhe cada turno. Recusar uma vaga não prejudica o perfil.
 
+**Quem trabalha bem ganha mais:** com turnos concluídos, boa nota e sem faltas, o profissional vira [Vrau Pro](#3-vrau-pro-trabalhar-bem-é-recompensado) e paga taxa menor.
+
 ## Telas
 
 ### App do profissional (Android)
@@ -33,6 +35,7 @@ O profissional escolhe cada turno. Recusar uma vaga não prejudica o perfil.
   <img src="docs/capturas/app-inicio.png" alt="Início com vagas por perto" width="190">
   <img src="docs/capturas/app-vaga.png" alt="Detalhe da vaga com o valor que a pessoa recebe" width="190">
   <img src="docs/capturas/app-turno.png" alt="Turno com os códigos de chegada" width="190">
+  <img src="docs/capturas/app-pro.png" alt="Tela Vrau Pro com os critérios do selo" width="190">
 </p>
 
 ### Site das empresas
@@ -76,7 +79,7 @@ A empresa coloca saldo na carteira e define quanto vai gastar por pessoa. Na mes
 
 A vaga já é publicada com R$ 176,00. O profissional trabalha e recebe R$ 176,00. Ele nunca vê um valor maior que depois diminui.
 
-<p align="center"><img src="docs/diagramas/dinheiro.png" alt="Caminho do dinheiro: a empresa deposita, R$ 200,00 ficam reservados, o profissional recebe os R$ 176,00 da vaga e o Vrau fica com R$ 24,00" width="100%"></p>
+<p align="center"><img src="docs/diagramas/dinheiro.png" alt="Caminho do dinheiro: a empresa deposita e R$ 200,00 ficam reservados. Profissional comum recebe R$ 176,00 e o Vrau R$ 24,00. Pro em vaga normal recebe R$ 180,00 e o Vrau R$ 20,00. Em vaga só Pro a empresa paga R$ 6,00 a mais, o Pro recebe R$ 180,00 e o Vrau R$ 26,00" width="100%"></p>
 
 O Vrau só ganha a taxa quando o turno termina. Se houver falta ou cancelamento, a reserva volta para a empresa.
 

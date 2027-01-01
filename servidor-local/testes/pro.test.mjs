@@ -153,3 +153,18 @@ test('lista de Pro: só dono ou gerente da própria empresa', async () => {
   await assert.rejects(c(pro, 'emp_pro_perto', { p_vaga: v }))
   await assert.rejects(c(null, 'emp_pro_perto', { p_vaga: v }))
 })
+
+test('vaga só Pro: a empresa vê o valor que o Pro recebe, inclusive no banner', async () => {
+  const v = await vaga({ so_pro: true, banner: 'grande', banner_dias: 1 })
+  assert.equal((await c(dono, 'emp_vagas', { p_empresa: emp })).find((x) => x.id === v).liquido, 18000)
+  assert.equal((await c(adm, 'adm_banners')).find((x) => x.vaga_id === v).liquido, 18000)
+})
+
+test('ocorrência informa o adicional Pro, para a empresa e para a equipe', async () => {
+  const pro = await novoPro(), v = await vaga({ so_pro: true })
+  const p = await c(pro, 'trab_pedir_vaga', { p_vaga: v }); await c(dono, 'emp_decidir', { p_turno: p.id, p_aprova: true })
+  await sql(`update turnos set situacao = 'em_analise' where id = $1`, [p.id])
+  await sql(`insert into ocorrencias (turno_id, aberta_por, caso) values ($1,'E','naofez')`, [p.id])
+  assert.equal((await c(adm, 'adm_ocorrencias')).find((x) => x.turno_id === p.id).adicional, 600)
+  assert.equal((await c(dono, 'ocorrencia', { p_turno: p.id, p_lado: 'E' })).adicional, 600)
+})

@@ -30,7 +30,7 @@ export interface EmpresaAdmin extends Omit<Empresa, 'papel' | 'minha_loja' | 'av
 export interface BannerAdmin extends Omit<Banner, 'no_ar'> { empresa: string; liquido: number }
 export interface OcorrenciaAdmin {
   id: string; turno_id: string; aberta_por: 'T' | 'E'; caso: string; titulo: string; grave: boolean; sugerido: number; relato_t: string; relato_e: string; prova_t: string | null; prova_e: string | null; bo_t: string; bo_e: string
-  situacao: 'aberta' | 'resolvida'; acordo: boolean; pct: number | null; decisao: string; prazo: string; criado_em: string; resolvida_em: string | null; situacao_turno: SituacaoTurno; valor: number; liquido: number
+  situacao: 'aberta' | 'resolvida'; acordo: boolean; pct: number | null; decisao: string; prazo: string; criado_em: string; resolvida_em: string | null; situacao_turno: SituacaoTurno; valor: number; adicional: number; liquido: number
   inicio: string; fim: string; chegada_em: string | null; chegada_dist_m: number | null; inicio_em: string | null; saida_em: string | null; trabalhador: string; empresa: string; categoria: string; mensagens: { autor: 'T' | 'E'; texto: string; criado_em: string }[]
 }
 export interface ChamadoAdmin { id: string; lado: 'T' | 'E'; tipo: 'ajuda' | 'denuncia'; texto: string; resposta: string; resolveu: boolean | null; criado_em: string; respondido_em: string | null; email: string | null; nome: string | null }

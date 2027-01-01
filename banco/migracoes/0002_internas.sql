@@ -109,18 +109,21 @@ create function interno.pro_disponivel(p_trab uuid, p_vaga uuid) returns boolean
 create function interno.banner_ativo(p_vaga uuid) returns public.banners language sql stable as $$
   select b.* from public.banners b where b.vaga_id = p_vaga and b.situacao = 'aprovado' and now() between b.inicio and b.fim order by b.tamanho limit 1 $$;
 
+-- Vaga só Pro vale sempre a taxa Pro, para quem quer que esteja olhando (empresa, equipe, banner).
+create function interno.taxa_da_vaga(v public.vagas, p_trab uuid default null) returns numeric language sql stable as $$
+  select case when v.so_pro then least(v.taxa_pct, (select taxa_pro_pct from public.config where id = 1)) else interno.taxa_para(p_trab, v.taxa_pct) end $$;
 create function interno.vaga_json(v public.vagas, p_lat double precision default null, p_lng double precision default null, p_trab uuid default null) returns jsonb language sql stable as $$
   select jsonb_build_object('id', v.id, 'categoria_id', c.id, 'categoria', c.nome, 'empresa_id', e.id, 'empresa', e.nome_fantasia, 'segmento', e.segmento, 'logo_path', e.logo_path,
     'empresa_nota', n.nota, 'empresa_avaliacoes', n.qtd, 'loja_id', l.id, 'loja', l.nome, 'endereco', l.endereco, 'bairro', l.bairro, 'cidade', l.cidade, 'lat', l.lat, 'lng', l.lng,
     'dist_km', case when p_lat is not null then round(interno.km(p_lat, p_lng, l.lat, l.lng)::numeric, 1) end,
-    'inicio', v.inicio, 'fim', v.fim, 'periodo', interno.periodo(v.inicio), 'intervalo_min', v.intervalo_min, 'valor', v.valor, 'taxa_pct', tx.pct, 'taxa', interno.taxa(v.valor, tx.pct), 'liquido', interno.liquido(v.valor, tx.pct), 'pro', tx.pct < v.taxa_pct, 'so_pro', v.so_pro, 'adicional', v.adicional,
+    'inicio', v.inicio, 'fim', v.fim, 'periodo', interno.periodo(v.inicio), 'intervalo_min', v.intervalo_min, 'valor', v.valor, 'taxa_pct', tx.pct, 'taxa', interno.taxa(v.valor, tx.pct), 'liquido', interno.liquido(v.valor, tx.pct), 'pro', tx.pct < v.taxa_pct and p_trab is not null and interno.eh_pro(p_trab), 'so_pro', v.so_pro, 'adicional', v.adicional,
     'liquido_hora', round(interno.liquido(v.valor, tx.pct) / greatest(1, (extract(epoch from v.fim - v.inicio) / 60 - v.intervalo_min) / 60.0))::int,
     'total', v.total, 'ocupadas', interno.ocupadas(v.id), 'requisitos', v.requisitos, 'equipamentos', v.equipamentos, 'pede_curriculo', v.pede_curriculo, 'modo', v.modo, 'situacao', v.situacao,
     'banner', b.tamanho, 'banner_id', b.id, 'banner_titulo', b.titulo,
     'favorita', p_trab is not null and exists (select 1 from public.fav_vagas f where f.trabalhador_id = p_trab and f.vaga_id = v.id),
     'ja_trabalhou', p_trab is not null and exists (select 1 from public.turnos t where t.trabalhador_id = p_trab and t.empresa_id = e.id and t.situacao = 'concluido'))
   from public.empresas e join public.lojas l on l.id = v.loja_id join public.categorias c on c.id = v.categoria_id
-  cross join lateral (select interno.taxa_para(p_trab, v.taxa_pct) pct) tx left join lateral interno.nota_empresa(e.id) n on true left join lateral interno.banner_ativo(v.id) b on true where e.id = v.empresa_id $$;
+  cross join lateral (select interno.taxa_da_vaga(v, p_trab) pct) tx left join lateral interno.nota_empresa(e.id) n on true left join lateral interno.banner_ativo(v.id) b on true where e.id = v.empresa_id $$;
 
 -- Por que este trabalhador não pode ficar com esta vaga agora (null = pode).
 create function interno.impedimento(p_trab uuid, p_vaga uuid, p_ignora uuid default null) returns text language plpgsql stable as $$

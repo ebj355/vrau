@@ -14,7 +14,7 @@ export function ListaTurnos({ turnos }: { turnos: TurnoEmpresa[] }) {
     { t: 'Profissional', r: (t) => <Quem img={<Avatar nome={t.trabalhador.nome} foto={t.trabalhador.foto_path} />} nome={t.trabalhador.nome} sub={`${t.categoria}, ${t.loja}`} /> },
     { t: 'Quando', r: (t) => <div className="nw">{dia(t.inicio)}<div className="ap">{horario(t)}</div></div> },
     { t: 'Entrada', r: (t) => t.inicio_em ? hora(t.inicio_em) : t.chegada_em ? <span>chegou {hora(t.chegada_em)}</span> : <span className="ap">sem registro</span> },
-    { t: 'Você paga', r: (t) => <div className="nw">{reais(t.repasse?.bruto ?? t.valor)}<div className="ap">recebe {reais(t.repasse?.liquido ?? t.liquido)}</div></div> },
+    { t: 'Você paga', r: (t) => <div className="nw">{reais(t.repasse ? t.repasse.bruto + (t.repasse.bruto > 0 ? t.adicional : 0) : t.valor + t.adicional)}<div className="ap">recebe {reais(t.repasse?.liquido ?? t.liquido)}</div></div> },
     { t: 'Situação', r: (t) => <Etiqueta cor={COR_TURNO[t.situacao]}>{ROTULO_TURNO[t.situacao]}</Etiqueta> },
     { t: '', dir: true, r: (t) => { const p = pode.vagas ? proximoPasso(t) : ''; return <div className="chips">{t.minha_nota ? <Estrelas n={t.minha_nota} t={15} /> : null}<Botao pequeno tipo={p ? 'cheio' : 'claro'} onClick={() => abrir(t)}>{p || 'Ver'}{t.mensagens_novas > 0 && <span className="bolinha" aria-label={`${t.mensagens_novas} mensagens novas`}>{t.mensagens_novas}</span>}</Botao></div> } },
   ]} />

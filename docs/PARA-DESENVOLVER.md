@@ -18,6 +18,10 @@
 6. O código do profissional (`cod_trab`) nunca vai para o site da empresa.
 7. Pagamento simulado sempre aparece escrito como "simulado".
 
+## Vrau Pro
+
+Selo calculado no banco (`interno.eh_pro`), nunca gravado. A taxa do turno fica em `turnos.taxa_pct` no pedido ou convite. Vaga só Pro grava `vagas.adicional`, reservado junto com a diária e cobrado só quando o profissional recebe.
+
 ## Testes
 
 - `cd servidor-local && npm test`: regras de dinheiro, limites e acesso.
@@ -29,4 +33,4 @@
 - Pagamento simulado. Veja o passo 6 de `PUBLICAR.md`.
 - Convite de usuário da empresa não envia e-mail: avise a pessoa para entrar com o e-mail convidado.
 - Nome, CPF e e-mail aprovados só mudam pela equipe, direto no banco.
-- Ficaram de fora: Vrau Pro e Turno Garantido (dependem do advogado), indicação, idioma, login com Google e duas etapas no site.
+- Ficaram de fora: assinatura de ferramentas e Turno Garantido (dependem do advogado), vaga urgente (topo da lista e selo), indicação, idioma, login com Google e duas etapas no site.

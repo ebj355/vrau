@@ -245,7 +245,7 @@ declare t turnos := meu_turno(p_turno, p_lado); o ocorrencias; c casos_ocorrenci
   select * into o from ocorrencias where turno_id = t.id; if o.id is null then return null; end if;
   select * into c from casos_ocorrencia where lado = o.aberta_por and id = o.caso;
   return jsonb_build_object('id', o.id, 'aberta_por', o.aberta_por, 'caso', o.caso, 'titulo', c.titulo, 'grave', c.grave, 'orientacao', c.orientacao, 'situacao', o.situacao, 'acordo', o.acordo, 'pct', o.pct, 'decisao', o.decisao, 'prazo', o.prazo, 'criado_em', o.criado_em, 'resolvida_em', o.resolvida_em,
-    'sugerido', c.sugerido, 'meu_relato', case p_lado when 'T' then o.relato_t else o.relato_e end, 'outro_respondeu', case p_lado when 'T' then o.relato_e <> '' else o.relato_t <> '' end, 'valor', t.valor, 'liquido', liquido(t.valor, t.taxa_pct), 'travado', t.situacao = 'em_analise', 'situacao_turno', t.situacao); end $$;
+    'sugerido', c.sugerido, 'meu_relato', case p_lado when 'T' then o.relato_t else o.relato_e end, 'outro_respondeu', case p_lado when 'T' then o.relato_e <> '' else o.relato_t <> '' end, 'valor', t.valor, 'adicional', t.adicional, 'liquido', liquido(t.valor, t.taxa_pct), 'travado', t.situacao = 'em_analise', 'situacao_turno', t.situacao); end $$;
 
 create function ocorrencia_abrir(p_turno uuid, p_lado text, p_caso text, p_relato text, p_prova text default null, p_bo text default '') returns void language plpgsql security definer set search_path = public, interno, pg_temp as $$
 declare t turnos := meu_turno(p_turno, p_lado); c casos_ocorrencia; begin

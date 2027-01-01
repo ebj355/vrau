@@ -49,7 +49,7 @@ Para testar pagamentos de mentira, rode no SQL Editor: `update config set pagame
 ## 7. Antes da Play Store
 
 - [ ] Nome livre no INPI
-- [ ] Advogado: modelo de diária, taxa, termos e privacidade
+- [ ] Advogado: modelo de diária, taxa, regras do Vrau Pro, adicional, termos e privacidade
 - [ ] CNPJ e dados da empresa na página de privacidade
 - [ ] Empresa de pagamentos contratada e integrada (hoje o dinheiro é simulado)
 - [ ] Conta na Play Console (taxa única de US$ 25)

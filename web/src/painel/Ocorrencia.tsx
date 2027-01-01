@@ -25,12 +25,12 @@ export function Ocorrencia({ t }: { t: TurnoEmpresa }) {
     return <div className="pilha"><h2>{o.titulo}</h2><p className="ap">{minha ? 'Você relatou' : `${primeiroNome(t.trabalhador.nome)} relatou`} em {diaHora(o.criado_em)}.</p>
       <ol className="situacao">{([['Ocorrência aberta', true], [minha ? 'Resposta do profissional' : 'Sua resposta', minha ? o.outro_respondeu : !!o.meu_relato], ['Análise do Vrau', fim], ['Resultado', fim]] as const).map(([r, ok]) => <li key={r} className={ok ? 'ok' : ''}><span>{r}</span><small>{ok ? 'feito' : 'aguardando'}</small></li>)}</ol>
       {o.orientacao && <Alerta cor={o.grave ? 'nao' : 'espera'}>{o.orientacao}</Alerta>}
-      {o.travado && <Alerta>{reais(o.valor)} estão travados até o resultado.</Alerta>}
+      {o.travado && <Alerta>{reais(o.valor + o.adicional)} estão travados até o resultado.</Alerta>}
       {o.meu_relato && <blockquote><small>Seu relato</small>{o.meu_relato}</blockquote>}
       {fim ? <Alerta cor="ok"><strong>Resultado:</strong> {o.decisao}{o.pct !== null && o.situacao_turno === 'resolvido' && <> O profissional ficou com {o.pct}% da diária.</>}</Alerta>
         : !o.meu_relato ? <>{!minha && !o.grave && <Alerta acao={<Botao pequeno tipo="claro" onClick={() => setConc(true)}>Concordo</Botao>}>Se concordar, o caso termina agora com {o.sugerido}% da diária para o profissional.</Alerta>}<h3>Conte o seu lado até {diaHora(o.prazo)}</h3><Relato turno={t.id} caso={o.caso} resposta /></>
           : <p>Uma pessoa da equipe Vrau vai ler os dois lados antes de decidir. Você recebe um aviso.</p>}
-      {conc && <Confirmar titulo="Concordar com o relato?" acao="Concordo" ocupado={concordar.isPending} fechar={() => setConc(false)} confirma={() => concordar.mutate()}><p>{o.travado ? `${reais(Math.round(o.valor * o.sugerido / 100))} (${o.sugerido}% da diária) saem da sua reserva e o resto volta ao saldo.` : t.situacao === 'concluido' ? 'O pagamento já foi feito e não muda.' : `${reais(Math.round(o.valor * o.sugerido / 100))} (${o.sugerido}% da diária) saem do seu saldo disponível.`} Isso não pode ser desfeito.</p></Confirmar>}
+      {conc && <Confirmar titulo="Concordar com o relato?" acao="Concordo" ocupado={concordar.isPending} fechar={() => setConc(false)} confirma={() => concordar.mutate()}><p>{o.travado ? `${reais(Math.round(o.valor * o.sugerido / 100))} (${o.sugerido}% da diária) saem da sua reserva e o resto volta ao saldo.` : t.situacao === 'concluido' ? 'O pagamento já foi feito e não muda.' : `${reais(Math.round(o.valor * o.sugerido / 100))} (${o.sugerido}% da diária) saem do seu saldo disponível.`}{o.adicional > 0 && t.situacao !== 'concluido' && (o.sugerido > 0 ? ` O adicional Pro de ${reais(o.adicional)} também é cobrado.` : ` O adicional Pro de ${reais(o.adicional)} não é cobrado.`)} Isso não pode ser desfeito.</p></Confirmar>}
     </div>
   }}</Estado>
 }

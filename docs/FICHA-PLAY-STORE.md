@@ -17,6 +17,7 @@ Trabalho de um dia, perto de você. O Vrau liga quem quer uma renda extra a empr
 • Ocorrências analisadas por uma pessoa
 • Avaliação dos dois lados
 • Ganhos e recibos organizados por mês
+• Vrau Pro: quem trabalha bem ganha o selo de graça e recebe mais
 
 Você escolhe cada turno. Recusar vaga não prejudica seu perfil.
 

@@ -5,7 +5,7 @@ Faça na ordem. Cada passo depende do anterior.
 ## 0. Antes de tudo (decisões suas)
 
 - [ ] **Nome.** Pesquise "Vrau", "Vrauu" e "Vral" no INPI, classes 09, 35 e 42, antes de publicar. Trocar depois custa caro.
-- [ ] **Advogado.** Validar: modelo de diária e limite de 2 turnos por mês, taxa descontada do profissional, motoboy, ocorrências, termos e privacidade.
+- [ ] **Advogado.** Validar: modelo de diária e limite de 2 turnos por mês, taxa paga pela empresa (12%, ou 10% para quem é Pro), selo Pro por mérito, adicional da vaga só Pro, motoboy, ocorrências, termos e privacidade.
 - [ ] **CNPJ.** A conta de organização na Play Store pede empresa registrada.
 - [ ] **Instituição de pagamento.** O sistema já controla saldo, reserva, taxa e repasse, mas não movimenta dinheiro. Escolha uma instituição com Pix, divisão de pagamento (split) e envio de Pix.
 
